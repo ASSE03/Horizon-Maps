@@ -169,9 +169,11 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     // A head unit keeps it on all the time
     val onPhone = remember { engine.onPhone() }
     val keepOn = prefs.b(PreferenceKeys.KEEPON, true) && (!onPhone || (engine.route != null && !engine.previewing) || prefs.b(PreferenceKeys.KEEPON_NOROUTE, false))
-    LaunchedEffect(bright, dimNight, dark, keepOn) {
+    // (dimmed in a tunnel too, day or night, when Settings › Screen says so: it changes twice a tunnel, not all the time)
+    val dimTunnel = prefs.b(PreferenceKeys.DIMTUNNEL, false) && engine.inTunnel
+    LaunchedEffect(bright, dimNight, dark, keepOn, dimTunnel) {
         val win = findActivity(hostCtx)?.window ?: return@LaunchedEffect
-        val dim = dimNight && dark
+        val dim = (dimNight && dark) || dimTunnel
         // the slider is read like Android's own (how bright it looks), and dimmed at night is half as bright as it looks; with
         // Brightness at 100% it's half the system's level, never brighter, and left to auto-brightness when that's on (#417)
         val cr = hostCtx.contentResolver
@@ -265,7 +267,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     // (Horizon Maps Plus: the key server's token arriving, or Plus starting or ending, loads the right map)
     val ksToken = com.headunit.launcher.KeyServer.mapbox
     val plusOn = com.headunit.launcher.Plus.active
-    LaunchedEffect(dark, style, traffic, key, mbToken, mbLook, ksToken, plusOn) { engine.applyStyle(dark) }
+    // (the day / night choice itself too: changing it to Day or Night while the app was already in that look left the map as it was)
+    LaunchedEffect(dark, themeNow, style, traffic, key, mbToken, mbLook, ksToken, plusOn) { engine.applyStyle(dark) }
     // (satellite is Plus's: the free OpenStreetMap version has none)
     val sat = prefs.b(PreferenceKeys.SATELLITE, false) && !com.headunit.launcher.Plus.free
     val b3d = prefs.b(PreferenceKeys.BUILDINGS_3D, true)

@@ -1368,6 +1368,7 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, "Plein écran", PreferenceKeys.FULLSCREEN, true, "Masque les barres d'état et de navigation. Désactivez si votre autoradio a sa propre barre (climatisation, bouton accueil) que la carte recouvre")
         SSlider("Luminosité", prefs.i(PreferenceKeys.BRIGHT, 100).toFloat(), 10f..100f, "%", sub = "100 % laisse le système décider", live = true) { prefs.put(PreferenceKeys.BRIGHT, it) }
         SToggle(prefs, "Assombrir l'écran la nuit", "dimnight", false)
+        SToggle(prefs, "Assombrir l'écran dans les tunnels", PreferenceKeys.DIMTUNNEL, false, "Quand votre itinéraire passe dans un tunnel, de jour comme de nuit, pour ne pas être ébloui")
         SToggle(prefs, "Garder l'écran allumé", "keepon", true)
         SToggle(prefs, "Garder l'écran allumé sans itinéraire", PreferenceKeys.KEEPON_NOROUTE, false, "Sur un téléphone, l'écran ne reste allumé que pendant le guidage. Activez pour le garder allumé quand vous regardez juste la carte et le trafic. Consomme plus de batterie")
         SToggle(prefs, "Panneaux en verre", "glass", true, "Cartes translucides teintées par la carte. Désactivé : cartes opaques")
@@ -1504,6 +1505,9 @@ private fun AndroidAutoSection(prefs: Prefs) {
     run {
         var micOk by remember { mutableStateOf(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
         val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> micOk = granted }
+        SGroup("Localisation") {
+            SToggle(prefs, "Utiliser le GPS de la voiture", PreferenceKeys.CAR_GPS, true, "Désactivé : seul le GPS du téléphone donne votre position et votre direction. Essayez de le désactiver si la flèche se met de travers ou est en retard")
+        }
         SGroup("Batterie du téléphone") {
             SToggle(prefs, "Batterie du téléphone sur l'écran de la voiture", PreferenceKeys.CAR_PHONE_BATTERY, false, "Le niveau de batterie du téléphone à côté du compteur")
         }

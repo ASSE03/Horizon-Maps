@@ -171,6 +171,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                         item { SetSwitch("st-soundbtn", "Bouton du son sur la carte", "Désactivé laisse plus de place aux Lieux récents", prefs.b(PreferenceKeys.CAR_SOUND_BTN, true)) { prefs.put(PreferenceKeys.CAR_SOUND_BTN, it) } }
                         item { SetSwitch("st-home", "Bouton Domicile", "Sous la barre de recherche", prefs.b(PreferenceKeys.HOME_BTN, true)) { prefs.put(PreferenceKeys.HOME_BTN, it) } }
                         item { SetSwitch("st-work", "Bouton Travail", "Sous la barre de recherche", prefs.b(PreferenceKeys.WORK_BTN, true)) { prefs.put(PreferenceKeys.WORK_BTN, it) } }
+                        item { SetSwitch("st-cargps", "Utiliser le GPS de la voiture", "Désactivé : seulement le GPS du téléphone. Essayez si la flèche se met de travers ou est en retard", prefs.b(PreferenceKeys.CAR_GPS, true)) { prefs.put(PreferenceKeys.CAR_GPS, it) } }
                         val cluster = prefs.b(PreferenceKeys.CLUSTER_MAP, true)
                         item { SetSwitch("st-clu", "Carte sur l'écran conducteur", "Sur les voitures qui le proposent", cluster) { prefs.put(PreferenceKeys.CLUSTER_MAP, it) } }
                         if (cluster) item {

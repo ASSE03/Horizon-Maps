@@ -5,6 +5,8 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Assombrir l'écran dans les tunnels (Réglages › Écran) : quand l'itinéraire passe dans un tunnel, de jour comme de nuit.
+- Utiliser le GPS de la voiture (Réglages › Android Auto, activé par défaut) : désactivez-le si la flèche se met de travers ou est en retard.
 - Avance de la flèche automatique : « Auto » mesure le retard du GPS dans les virages grâce au gyroscope du téléphone (Réglages › En conduisant › Avance de la flèche).
 - Météo à l'arrivée : en guidage de plus de 20 minutes, la bulle de température montre aussi le temps prévu à destination pour l'heure d'arrivée (après le drapeau).
 - Diagnostic automatique après un trajet où un radar n'a été annoncé qu'à moins de 200 m (une fois par trajet, si l'envoi automatique est configuré).
@@ -187,6 +189,13 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Recherche : si rien n'est trouvé en France, la recherche est refaite partout (une ville à l'étranger est trouvée sans changer de réglage).
+- Écoles : seulement celles vraiment au bord de la route.
+- Balises lumineuses à chaque passage piéton zébré, plus grandes.
+- Android Auto : panneaux sur la carte dimensionnés selon l'écran de la voiture ; plus léger à l'arrêt et en arrière-plan.
+- Plus d'alerte pour ce qui passe au-dessus d'un tunnel.
+- La lumière de la carte suit le choix jour/nuit.
+- Le rapport dit où un plantage natif s'est produit ; la vérification de la carte OpenStreetMap interroge OpenFreeMap.
 - Limitation estimée : affichée comme les autres, plus transparente.
 - Couleurs des panneaux de direction selon le pays : Norvège, Pologne, Autriche, Hongrie et pays baltes (autoroutes bleues, routes vertes) ; Russie, Lituanie, Ukraine, Turquie, Bosnie et Albanie (autoroutes vertes).
 - Android Auto : les panneaux et les cartes des autres itinéraires sur la carte grandissent avec la taille générale.
