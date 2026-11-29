@@ -132,7 +132,7 @@ internal fun CustomThemeGroup(prefs: Prefs, engine: com.headunit.launcher.NavEng
                 valueRange = 60f..180f, steps = 11,
                 colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.tile))
         }
-        if (night) SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit (pour chaque thème ; aussi dans Lumière et 3D ; gardée aussitôt)", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 50)
+        if (night) SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit (pour chaque thème ; aussi dans Lumière et 3D ; gardée aussitôt)", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 80, scale = 80)
         // save: keeps the changes, and with a name also adds them to Your themes
         var name by remember { mutableStateOf("") }
         SFieldItem("Nom (facultatif)", name, "Donnez-lui un nom pour le garder aussi dans Vos thèmes", placeholder = "Mon thème") { name = it }

@@ -114,18 +114,26 @@ private val sections: List<Section> get() = listOf(
     Section("Votre flèche et la ligne d'itinéraire", "Flèche ou voiture, couleurs, aspect de l'itinéraire", Icons.Rounded.Navigation, Color(0xFF4C8DFF)),
     Section("Itinéraires", "Véhicule, éviter, choisir, démarrer", Icons.Rounded.Route, Color(0xFF12A4B4), "CONDUITE"),
     Section("Carte de direction et voies", "Panneaux, voies, carte de trajet, arrivée", Icons.Rounded.TurnRight, Color(0xFF12A4B4)),
-    Section("Alertes", "Vitesse, radars, dangers, signalements", Icons.Rounded.NotificationsActive, Color(0xFFEA4335)),
-    Section("Son et voix", "Guidage vocal et volume", Icons.Rounded.VolumeUp, Color(0xFFEA4335)),
+    Section("Alertes", "Vitesse, radars, dangers, signalements", Icons.Rounded.NotificationsActive, Color(0xFF12A4B4)),
+    Section("Son et voix", "Guidage vocal et volume", Icons.Rounded.VolumeUp, Color(0xFF12A4B4)),
     Section("En conduisant", "Nom de rue, flèche, tunnels, médias, verrouillage", Icons.Rounded.DriveEta, Color(0xFF12A4B4)),
     Section("Lieux et trajets", "Domicile, travail, favoris, partage, journal", Icons.Rounded.Star, Color(0xFFF29900), "VOUS"),
-    Section("Carburant et recharge", "Votre carburant, prix, voiture électrique", Icons.Rounded.LocalGasStation, Color(0xFF34A853)),
-    Section("Cartes hors ligne", "Cartes, itinéraires et noms de villes sans réseau", Icons.Rounded.CloudDownload, Color(0xFF8E5CF0)),
-    Section("Écran et tailles", "Luminosité, tailles, vitesse, positions des cartes, unités", Icons.Rounded.BrightnessMedium, Color(0xFFFFB020), "DEVICE"),
+    Section("Carburant et recharge", "Votre carburant, prix, voiture électrique", Icons.Rounded.LocalGasStation, Color(0xFFF29900)),
+    Section("Cartes hors ligne", "Cartes, itinéraires et noms de villes sans réseau", Icons.Rounded.CloudDownload, Color(0xFFF29900)),
+    Section("Écran et tailles", "Luminosité, tailles, vitesse, positions des cartes, unités", Icons.Rounded.BrightnessMedium, Color(0xFF9CA4BF), "DEVICE"),
     Section("Android Auto", "Tailles sur l'écran de la voiture et configuration", Icons.Rounded.DirectionsCar, Color(0xFF9CA4BF)),
     Section("Performances", "Fluidité sur les autoradios lents, démo", Icons.Rounded.Speed, Color(0xFF9CA4BF)),
     Section("Clés et comptes", "Clés de carte et recherche", Icons.Rounded.VpnKey, Color(0xFF9CA4BF)),
     Section("À propos et sauvegarde", "Rapport, mises à jour, autorisations, sauvegarde", Icons.Rounded.Info, Color(0xFF9CA4BF)),
+    // (last in the list so every number above stays the same, but shown first: see sectionOrder)
+    Section("L'essentiel", "Unités et raccourcis", Icons.Rounded.Tune, Color(0xFF34A853)),
 )
+
+/** The order the sections are shown in the list. Basics is number 18 so that no other section's number changed (SettingsIndex, the saved page and the "open Settings at..." shortcuts all use them). */
+private val sectionOrder = listOf(18, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
+
+/** Lets a row in one page open another page (and light up the setting there): the page number, and the setting's title. */
+internal val LocalSettingsGo = androidx.compose.runtime.compositionLocalOf<(Int, String?) -> Unit> { { _, _ -> } }
 
 /** Every setting in one screen: sections on the left, the chosen section on the right, in the map screen's soft style. */
 @Composable
@@ -139,7 +147,7 @@ fun SettingsScreen(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
 private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
     val c = LocalVw.current
     // opens on the page you were last on (kept between visits)
-    var cat by rememberSaveable { mutableIntStateOf(prefs.i("settingscat", 0).coerceIn(0, sections.size - 1)) }
+    var cat by rememberSaveable { mutableIntStateOf(prefs.i("settingscat", 18).coerceIn(0, sections.size - 1)) }
     androidx.compose.runtime.LaunchedEffect(cat) { prefs.put("settingscat", cat) }
     // portrait / narrow: one pane at a time (the section list, or the open section with a back arrow)
     val narrowS = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
@@ -166,6 +174,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             words.all { hay.contains(it) }
         }.sortedBy { val t = it.title.lowercase() + " " + L.t(it.title).lowercase(); if (t.startsWith(words[0]) || L.t(it.title).lowercase().startsWith(words[0])) 0 else if (t.contains(words[0])) 1 else 2 }.take(40)
     }
+    CompositionLocalProvider(LocalSettingsGo provides { to: Int, find: String? -> cat = to; highlight = find; showList = false }) {
     Row(Modifier.fillMaxSize().background(c.bg).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // the list of sections
         if (!narrowS || showList) Column(
@@ -213,10 +222,11 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
             // GitHub edition: a small banner about the coming Google Play version; tapping it opens the testers invitation
             if (false && BuildConfig.STORE != "play") PlayBanner(c) { playInvite = true }
             if (com.headunit.launcher.Plus.offered) PlusBanner { plusOpen = true }
-            sections.forEachIndexed { i, s ->
+            sectionOrder.forEach { i ->
+                val s = sections[i]
                 // the small group headings in the list: Map, Driving, You, Device
                 if (s.heading != null) Text(L.t(s.heading), color = c.sub, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
-                    modifier = Modifier.padding(start = 14.dp, top = if (i == 0) 2.dp else 12.dp, bottom = 2.dp))
+                    modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp))
                 val on = i == cat
                 val rowBg by androidx.compose.animation.animateColorAsState(if (on) c.accent.copy(alpha = 0.16f) else Color.Transparent, androidx.compose.animation.core.tween(200), label = "secBg")
                 Row(
@@ -293,7 +303,8 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                         14 -> AndroidAutoSection(prefs)
                         15 -> PerformanceSection(prefs)
                         16 -> KeysSection(prefs, engine)
-                        else -> AboutSection(prefs, engine)
+                        17 -> AboutSection(prefs, engine)
+                        else -> BasicsSection(prefs, engine)
                     }
                 }
              }
@@ -309,6 +320,7 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
            }
           }
         }
+    }
     }
 }
 
@@ -393,6 +405,7 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
             SChoice("Niveau de détail", listOf("full" to "3D complète", "lite" to "Allégée", "lightest" to "Minimale"), prefs.mapDetail(),
                 "3D complète : bâtiments, monuments, arbres et ombres. Allégée : bâtiments plats, sans monuments ni ombres. Minimale : la carte 2D simplifiée de Mapbox, pour les autoradios lents") { prefs.put(PreferenceKeys.MAP_DETAIL, it) }
         }
+        if (!com.headunit.launcher.Plus.free) SToggle(prefs, "Satellite", "satellite", false)
         DefaultZoomRow(prefs)
         SToggle(prefs, "Chemins et sentiers", "paths", true, "Désactivez pour une carte de conduite plus épurée")
         SChoice("Routes HD", listOf("auto" to "Automatique", "on" to "Activé", "off" to "Désactivé"), prefs.s(PreferenceKeys.HD_ROADS, "auto"),
@@ -403,22 +416,13 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
 @Composable
 private fun LightSection(prefs: Prefs) {
     if (prefs.mapSource() == "mapbox") SGroup("Lumière") {
-        SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit. 100 % correspond à l'éclairage de nuit de Mapbox", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 50)
+        SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit (pour chaque thème ; aussi dans Lumière et 3D ; gardée aussitôt)", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 80, scale = 80)
         SToggle(prefs, "Clair de lune la nuit", PreferenceKeys.MOONLIT, com.headunit.launcher.DeviceClass.strong(), "Comme au crépuscule, mais avec la lune : une lumière bleue rasante aux ombres longues et douces, à la place de l'éclairage de nuit plat de Mapbox. Le ciel nocturne et vos couleurs restent")
         if (prefs.b(PreferenceKeys.MOONLIT, com.headunit.launcher.DeviceClass.strong()))
             SPercent("Intensité de la lune", "Force avec laquelle la lune éclaire les murs et projette des ombres", prefs, PreferenceKeys.MOON_STR, 0, 200, 100)
         SToggle(prefs, "Ombres", PreferenceKeys.SHADOWS, com.headunit.launcher.DeviceClass.strong(), "Les bâtiments et arbres projettent des ombres. Désactivé allège aussi le travail d'un autoradio lent")
         SToggle(prefs, "Soleil à sa vraie place", PreferenceKeys.SUN_REAL, com.headunit.launcher.DeviceClass.strong(), "La lumière et les ombres viennent de la position réelle du soleil, et la nuit de la lune")
         // (Overcast light is in Settings > Weather, with everything else the weather changes)
-    }
-    SGroup("Boutons de la carte", footer = "Les options de la carte sont toujours là. Vue d'ensemble montre tout l'itinéraire quelques secondes, puis revient à vous suivre") {
-        val hidden = prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",").filter { it.isNotBlank() }
-        listOf("compass" to "Boussole", "report" to "Signaler", "sound" to "Son (en guidage)", "routes" to "Autres itinéraires (en guidage)",
-            "clean" to "Vue épurée (en guidage)", "overview" to "Vue d'ensemble (en guidage)").forEach { (id, name) ->
-            val on = id !in hidden
-            val set = { v: Boolean -> prefs.put(PreferenceKeys.RAIL_HIDDEN, (if (v) hidden - id else (hidden + id).distinct()).joinToString(",").ifEmpty { "none" }) }
-            SItem(name, onClick = { set(!on) }) { Switch(on, { set(it) }) }
-        }
     }
     // everything that sets the map's angle in one place (the switches below were in Turn card & lanes and On the map, where the
     // flat view when stopped wasn't found: bluelions25, #312)
@@ -437,12 +441,6 @@ private fun LightSection(prefs: Prefs) {
         }
         if (!prefs.b(PreferenceKeys.ORBIT, false)) SToggle(prefs, "Aperçu du trafic à l'arrêt", PreferenceKeys.STOPPED_OVERVIEW, true, "Après 30 secondes à l'arrêt (feu, bouchon), la carte recule en vue du dessus du trafic autour de vous, puis revient quand vous repartez")
     }
-    SGroup("Carte de direction") {
-        SChoice("Couleur de la carte de direction", listOf("green" to "Vert", "black" to "Noir", "grey" to "Gris foncé", "navy" to "Bleu marine", "purple" to "Violet", "signs" to "Comme les panneaux"),
-            prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs"),
-            if (prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs") == "signs") "La carte prend la couleur des panneaux là où vous roulez : bleu sur autoroute en France, la couleur habituelle ailleurs"
-            else "La couleur derrière la prochaine direction. Le texte reste blanc", wrap = true) { prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it) }
-    }
     SGroup("3D") {
         SToggle(prefs, "Ombrage du relief", PreferenceKeys.HILLSHADE, false, "Un ombrage doux sur les pentes, pour voir vallées et crêtes même sur une carte à plat. Plus léger que le relief 3D")
         SToggle(prefs, "Bâtiments 3D", "buildings3d", true)
@@ -452,9 +450,6 @@ private fun LightSection(prefs: Prefs) {
         SToggle(prefs, "Arbres dans les parcs", "trees", true, "Les arbres 3D de Mapbox dans les parcs et le long des rues")
         SToggle(prefs, "Dégager la route devant", "clearview", true, "Les arbres et monuments 3D de Mapbox sont masqués autour de votre flèche et, en itinéraire, au milieu de la route juste devant, pour ne jamais la cacher")
         SToggle(prefs, "Toucher pour mettre en évidence", "tapselect", true, "Touchez un bâtiment pour l'éclairer ; touchez un commerce ou un lieu, puis appui long pour y aller")
-    }
-    SGroup("Ciel et satellite") {
-        SToggle(prefs, "Satellite", "satellite", false)
         SToggle(prefs, "Ciel nocturne en 3D", "nightsky", true, "Étoiles scintillantes au-dessus de l'horizon à la nuit tombée")
     }
 }
@@ -481,7 +476,7 @@ private fun WeatherSection(prefs: Prefs) {
         }
     }
     // (only Mapbox's map has its own light)
-    if (prefs.mapSource() == "mapbox") SGroup("Légère") {
+    if (prefs.mapSource() == "mapbox") SGroup("Lumière") {
         // (one choice for the two old switches: "Always" already covered "In rain or snow", so both on was the same as Always)
         val overcast = if (prefs.b(PreferenceKeys.OVERCAST, false)) "always" else if (prefs.b(PreferenceKeys.WEATHER_LIGHT, false)) "wet" else "off"
         SChoice("Lumière couverte", listOf("off" to "Désactivé", "wet" to "Par pluie ou neige", "always" to "Toujours"), overcast,
@@ -534,6 +529,15 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, "Lampadaires", "lamps", com.headunit.launcher.DeviceClass.strong(), if (prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong())) "Actuellement : " + engine.map.lampInfo() else null)
         if (prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong())) SToggle(prefs, "Lampadaires sur Android Auto", PreferenceKeys.CAR_LAMPS, true, "Aussi sur l'écran de la voiture (au prochain branchement, ou tout de suite depuis les réglages de la voiture)")
         if (prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong())) SSlider("Espacement des lampadaires", prefs.s(PreferenceKeys.LAMPGAP, "40").toFloatOrNull() ?: 40f, 15f..120f, " m", reset = 40f) { prefs.put(PreferenceKeys.LAMPGAP, it.toString()) }
+    }
+    SGroup("Boutons de la carte", footer = "Les options de la carte sont toujours là. Vue d'ensemble montre tout l'itinéraire quelques secondes, puis revient à vous suivre") {
+        val hidden = prefs.s(PreferenceKeys.RAIL_HIDDEN, "overview").split(",").filter { it.isNotBlank() }
+        listOf("compass" to "Boussole", "report" to "Signaler", "sound" to "Son (en guidage)", "routes" to "Autres itinéraires (en guidage)",
+            "clean" to "Vue épurée (en guidage)", "overview" to "Vue d'ensemble (en guidage)").forEach { (id, name) ->
+            val on = id !in hidden
+            val set = { v: Boolean -> prefs.put(PreferenceKeys.RAIL_HIDDEN, (if (v) hidden - id else (hidden + id).distinct()).joinToString(",").ifEmpty { "none" }) }
+            SItem(name, onClick = { set(!on) }) { Switch(on, { set(it) }) }
+        }
     }
 }
 
@@ -761,18 +765,24 @@ private fun STilt(title: String, sub: String, prefs: Prefs, key: String) {
 
 /** A percentage with a slider ([min] to [max], in steps of 10), and Reset back to [def]. Saved when you let go. */
 @Composable
-internal fun SPercent(title: String, sub: String, prefs: Prefs, key: String, min: Int, max: Int, def: Int = 100) {
+internal fun SPercent(title: String, sub: String, prefs: Prefs, key: String, min: Int, max: Int, def: Int = 100, scale: Int = 100) {
     val c = LocalVw.current
     val saved = prefs.i(key, def).coerceIn(min, max)
-    var v by remember(key, saved) { mutableStateOf(saved.toFloat()) }
+    // ([scale]: the stored number that is shown as 100%: Night brightness stores 80 for 100%, so the figures shown and the slider
+    // are in those percentages and the stored value is worked back from them)
+    val dMin = if (scale == 100) min else kotlin.math.ceil(min * 100.0 / scale / 10.0).toInt() * 10
+    val dMax = if (scale == 100) max else kotlin.math.floor(max * 100.0 / scale / 10.0).toInt() * 10
+    val shown = if (scale == 100) saved.toFloat() else (saved * 100f / scale).coerceIn(dMin.toFloat(), dMax.toFloat())
+    var v by remember(key, saved) { mutableStateOf(shown) }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         SItem(title, sub) {
             Text("${v.roundToInt()}%", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (saved != def) SButton("Réinitialiser") { prefs.put(key, def) }
         }
         androidx.compose.material3.Slider(
-            value = v, onValueChange = { v = (it / 10f).roundToInt() * 10f }, onValueChangeFinished = { prefs.put(key, v.roundToInt().coerceIn(min, max)) },
-            valueRange = min.toFloat()..max.toFloat(), steps = (max - min) / 10 - 1,
+            value = v, onValueChange = { v = (it / 10f).roundToInt() * 10f },
+            onValueChangeFinished = { prefs.put(key, (if (scale == 100) v.roundToInt() else (v * scale / 100f).roundToInt()).coerceIn(min, max)) },
+            valueRange = dMin.toFloat()..dMax.toFloat(), steps = (dMax - dMin) / 10 - 1,
             colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.tile),
         )
     }
@@ -796,6 +806,10 @@ private fun SStep(title: String, sub: String, prefs: Prefs, key: String, def: In
 private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
     val mi = engine.imperial
     SGroup("Carte de direction") {
+        SChoice("Couleur de la carte de direction", listOf("green" to "Vert", "black" to "Noir", "grey" to "Gris foncé", "navy" to "Bleu marine", "purple" to "Violet", "signs" to "Comme les panneaux"),
+            prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs"),
+            if (prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs") == "signs") "La carte prend la couleur des panneaux là où vous roulez : bleu sur autoroute en France, la couleur habituelle ailleurs"
+            else "La couleur derrière la prochaine direction. Le texte reste blanc", wrap = true) { prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it) }
         SToggle(prefs, "Panneaux de direction sur la carte", "uksigns", true, "Aux sorties : numéro de sortie, routes et villes, comme sur les panneaux (style français, britannique au Royaume-Uni)")
         SToggle(prefs, "Carte de direction animée", "livecard", true, "Grandit et s'illumine à l'approche du virage")
         SToggle(prefs, "Guidage par voie sur la carte de direction", "lanestrip", true)
@@ -947,14 +961,6 @@ private fun SoundSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, "Instructions plus intelligentes", "smartvoice", true, "Numéros de sortie et directions des panneaux, la manœuvre suivante quand elle suit de près, et moins d'annonces anticipées sur vos routes habituelles")
     }
     SGroup("Voix et volume") {
-        SChoice("Canal audio de la voix", listOf("nav" to "Navigation", "media" to "Média", "notif" to "Notification", "alarm" to "Alarme", "ring" to "Sonnerie"), prefs.s(PreferenceKeys.VOICE_CHANNEL, "nav"),
-            "Si vous entendez les bips mais pas la voix, choisissez Média : certains autoradios ne jouent pas le canal navigation. Si la voix suit le volume de la musique, essayez Notification, Alarme ou Sonnerie (certains autoradios appellent l'un d'eux Diffusion)", wrap = true) { prefs.put(PreferenceKeys.VOICE_CHANNEL, it) }
-        if (android.os.Build.VERSION.SDK_INT >= 28 && !engine.isCar) SChoice("Sortie de la voix", listOf("auto" to "Automatique", "phone" to "Haut-parleur du téléphone"), prefs.s(PreferenceKeys.VOICE_OUT, "auto"),
-            "Haut-parleur du téléphone : les indications et les bips restent sur le téléphone pendant que la musique passe en Bluetooth. Pas pour Android Auto, qui utilise les haut-parleurs de la voiture") { prefs.put(PreferenceKeys.VOICE_OUT, it) }
-        SToggle(prefs, "Mettre la musique en pause pour la voix", PreferenceKeys.VOICE_PAUSES_MUSIC, false, "Arrête la musique pendant les indications et la reprend après, au lieu de seulement la baisser. Pour quand la baisse ne suffit pas : de combien la musique baisse dépend de votre appli de musique")
-        SToggle(prefs, "Jouer la voix comme les bips", PreferenceKeys.VOICE_VIA_APP, false, "À activer si la musique baisse pour les bips mais pas pour la voix : certains autoradios ne la baissent que pour les sons joués par l'appli elle-même")
-        SItem("Voix et langue", "Utilise la synthèse vocale du système (installez la voix française)") { SButton("Ouvrir") { openSystemSettings(ctx, "com.android.settings.TTS_SETTINGS") } }
-        SItem("Volume") { SButton("Ouvrir") { openSystemSettings(ctx, Settings.ACTION_SOUND_SETTINGS) } }
         SSlider("Volume des bips", prefs.i(PreferenceKeys.CHIME_VOL, 70).coerceIn(5, 100).toFloat(), 5f..100f, "%",
             sub = "Les bips d'excès de vitesse, de changement de limite et de radars, par rapport à la voix. Le volume de l'autoradio, réglé pendant qu'il parle, change les deux",
             reset = 70f) { prefs.put(PreferenceKeys.CHIME_VOL, it.toInt()); engine.testChime() }
@@ -965,6 +971,16 @@ private fun SoundSection(prefs: Prefs, engine: NavEngine) {
             if (it > 0) prefs.put(PreferenceKeys.VOICE_VIA_APP, true)
             engine.testVoice()
         }
+        SItem("Voix et langue", "Utilise la synthèse vocale du système") { SButton("Ouvrir") { openSystemSettings(ctx, "com.android.settings.TTS_SETTINGS") } }
+        SItem("Volume") { SButton("Ouvrir") { openSystemSettings(ctx, Settings.ACTION_SOUND_SETTINGS) } }
+    }
+    SGroup("La voix ne marche pas ?") {
+        SChoice("Canal audio de la voix", listOf("nav" to "Navigation", "media" to "Média", "notif" to "Notification", "alarm" to "Alarme", "ring" to "Sonnerie"), prefs.s(PreferenceKeys.VOICE_CHANNEL, "nav"),
+            "Si vous entendez les bips mais pas la voix, choisissez Média : certains autoradios ne jouent pas le canal navigation. Si la voix suit le volume de la musique, essayez Notification, Alarme ou Sonnerie (certains autoradios appellent l'un d'eux Diffusion)", wrap = true) { prefs.put(PreferenceKeys.VOICE_CHANNEL, it) }
+        if (android.os.Build.VERSION.SDK_INT >= 28 && !engine.isCar) SChoice("Sortie de la voix", listOf("auto" to "Automatique", "phone" to "Haut-parleur du téléphone"), prefs.s(PreferenceKeys.VOICE_OUT, "auto"),
+            "Haut-parleur du téléphone : les indications et les bips restent sur le téléphone pendant que la musique passe en Bluetooth. Pas pour Android Auto, qui utilise les haut-parleurs de la voiture") { prefs.put(PreferenceKeys.VOICE_OUT, it) }
+        SToggle(prefs, "Mettre la musique en pause pour la voix", PreferenceKeys.VOICE_PAUSES_MUSIC, false, "Arrête la musique pendant les indications et la reprend après, au lieu de seulement la baisser. Pour quand la baisse ne suffit pas : de combien la musique baisse dépend de votre appli de musique")
+        SToggle(prefs, "Jouer la voix comme les bips", PreferenceKeys.VOICE_VIA_APP, false, "À activer si la musique baisse pour les bips mais pas pour la voix : certains autoradios ne la baissent que pour les sons joués par l'appli elle-même")
     }
 }
 
@@ -1458,18 +1474,6 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
         SChoice("Carte de trajet", listOf("auto" to "Sous la carte de direction", "left" to "En bas à gauche", "centre" to "En bas au centre", "right" to "En bas à droite"), prefs.s(PreferenceKeys.TRIP_POS, "auto")) { prefs.put(PreferenceKeys.TRIP_POS, it) }
         SChoice("Compteur", listOf("auto" to "À l'opposé des cartes", "left" to "En bas à gauche", "right" to "En bas à droite"), prefs.s(PreferenceKeys.SPEED_SIDE, "auto")) { prefs.put(PreferenceKeys.SPEED_SIDE, it) }
     }
-    SGroup("Unités") {
-        SChoice("Distance et vitesse", listOf("mi" to "Miles", "km" to "Kilomètres"), if (engine.imperial) "mi" else "km") { prefs.put(PreferenceKeys.DISTANCE_UNIT, it) }
-        SChoice("Horloge", listOf("auto" to "Automatique", "24" to "24-hour", "12" to "12-hour"), prefs.s(PreferenceKeys.CLOCK, "auto"),
-            "Automatique suit le réglage 12 / 24 h du téléphone ou de l'autoradio") { prefs.put(PreferenceKeys.CLOCK, it) }
-        SChoice("Température", listOf("C" to "°C", "F" to "°F"), if (isImperial(prefs)) "F" else "C") { prefs.put(PreferenceKeys.TEMPERATURE_UNIT, it) }
-        SChoice("Côté de conduite", listOf("" to "Automatique", "rhd" to "Conduite à droite", "lhd" to "Conduite à gauche"), prefs.s(PreferenceKeys.DRIVE, ""),
-            when (prefs.s(PreferenceKeys.DRIVE, "")) {
-                "rhd" -> "Conducteur à droite (R.-U.) : cartes à gauche, boutons à droite"
-                "lhd" -> "Conducteur à gauche (É.-U., Europe) : écran en miroir, cartes à droite"
-                else -> "Suit le pays où vous êtes" + (if (engine.mirrored) ": conduite à gauche, écran en miroir" else ": conduite à droite")
-            }) { prefs.put(PreferenceKeys.DRIVE, it) }
-    }
 }
 
 // ------------------------------------------------------------------ While driving
@@ -1520,6 +1524,29 @@ private fun AndroidAutoSection(prefs: Prefs) {
                 else -> "$inst : nécessite Sources inconnues dans Android Auto"
             }
         } catch (e: Exception) { "Inconnu" }
+    }
+    SGroup("Installation", footer = "Si Horizon Nav n'apparaît pas dans Android Auto : 1. Ouvrez les paramètres d'Android Auto, touchez une dizaine de fois le numéro de version en bas, puis dans le menu en haut à droite ouvrez les Paramètres pour les développeurs et activez Sources inconnues. 2. De retour dans les paramètres d'Android Auto, ouvrez Personnaliser le lanceur et vérifiez que Horizon Nav est coché. 3. Forcez l'arrêt d'Android Auto (Infos sur l'appli ci-dessous), débranchez et rebranchez. Si elle n'apparaît toujours pas, l'Android Auto de votre téléphone n'affiche que les applis installées par le Play Store : installez l'APK avec un installateur qui déclare le Play Store comme source (par exemple « adb install -i com.android.vending », ou une appli comme AAAD ou Install with Options).") {
+        SItem("Installé par", source + if (source.startsWith("Google Play")) (if (prefs.b("aadirect", true)) " · mises à jour : directes, comme AAEnabler" else " · mises à jour : à installer avec AAEnabler") else "")
+        SItem("Paramètres d'Android Auto", if (hasAa) null else "Android Auto n'est pas installé sur ce téléphone") {
+            if (hasAa) SButton("Ouvrir") {
+                val i = ctx.packageManager.getLaunchIntentForPackage(gh) ?: aaSettingsIntent(ctx, gh)
+                try {
+                    if (i != null) ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) else openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ghUri)
+                } catch (e: Exception) { openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ghUri) }
+            }
+        }
+        if (hasAa) SItem("Infos sur l'appli Android Auto", "Pour forcer son arrêt après avoir modifié ses paramètres") {
+            SButton("Infos sur l'appli") { openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ghUri) }
+        }
+        // the most asked question: Android Auto only lists apps from Google Play unless told otherwise
+        if (hasAa && BuildConfig.STORE != "play") SItem("Absent d'Android Auto ?", "1. Dans les réglages d'Android Auto, touchez plusieurs fois Version pour débloquer les paramètres pour les développeurs, puis activez Sources inconnues. " +
+            "2. Forcez l'arrêt d'Android Auto (Infos sur l'appli ci-dessus) et reconnectez. 3. S'il n'apparaît toujours pas, installez Horizon Nav avec l'appli gratuite AAEnabler, nécessaire pour la plupart. " +
+            "Les demandes vocales via le micro d'Android Auto peuvent ne pas atteindre les applis hors Google Play : utilisez plutôt le bouton de recherche de l'appli.") {
+            SButton("AAEnabler") {
+                try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/malebuffy/AAEnabler")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                catch (e: Exception) { android.widget.Toast.makeText(ctx, "Pas de navigateur sur cet appareil : cherchez AAEnabler sur GitHub", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
     }
     CarTripButtonsGroup(prefs)
     SGroup {
@@ -1604,29 +1631,6 @@ private fun AndroidAutoSection(prefs: Prefs) {
             SSlider("Taille du nom de rue", prefs.i(PreferenceKeys.CAR_ROAD_NAME_SIZE, 100).toFloat(), 70f..200f, "%", sub = "Le nom de la route où vous êtes, sous votre flèche", steps = 12, reset = 100f) { prefs.put(PreferenceKeys.CAR_ROAD_NAME_SIZE, it) }
         }
     }
-    SGroup("Installation", footer = "Si Horizon Nav n'apparaît pas dans Android Auto : 1. Ouvrez les paramètres d'Android Auto, touchez une dizaine de fois le numéro de version en bas, puis dans le menu en haut à droite ouvrez les Paramètres pour les développeurs et activez Sources inconnues. 2. De retour dans les paramètres d'Android Auto, ouvrez Personnaliser le lanceur et vérifiez que Horizon Nav est coché. 3. Forcez l'arrêt d'Android Auto (Infos sur l'appli ci-dessous), débranchez et rebranchez. Si elle n'apparaît toujours pas, l'Android Auto de votre téléphone n'affiche que les applis installées par le Play Store : installez l'APK avec un installateur qui déclare le Play Store comme source (par exemple « adb install -i com.android.vending », ou une appli comme AAAD ou Install with Options).") {
-        SItem("Installé par", source + if (source.startsWith("Google Play")) (if (prefs.b("aadirect", true)) " · mises à jour : directes, comme AAEnabler" else " · mises à jour : à installer avec AAEnabler") else "")
-        SItem("Paramètres d'Android Auto", if (hasAa) null else "Android Auto n'est pas installé sur ce téléphone") {
-            if (hasAa) SButton("Ouvrir") {
-                val i = ctx.packageManager.getLaunchIntentForPackage(gh) ?: aaSettingsIntent(ctx, gh)
-                try {
-                    if (i != null) ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) else openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ghUri)
-                } catch (e: Exception) { openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ghUri) }
-            }
-        }
-        if (hasAa) SItem("Infos sur l'appli Android Auto", "Pour forcer son arrêt après avoir modifié ses paramètres") {
-            SButton("Infos sur l'appli") { openSystemSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ghUri) }
-        }
-        // the most asked question: Android Auto only lists apps from Google Play unless told otherwise
-        if (hasAa && BuildConfig.STORE != "play") SItem("Absent d'Android Auto ?", "1. Dans les réglages d'Android Auto, touchez plusieurs fois Version pour débloquer les paramètres pour les développeurs, puis activez Sources inconnues. " +
-            "2. Forcez l'arrêt d'Android Auto (Infos sur l'appli ci-dessus) et reconnectez. 3. S'il n'apparaît toujours pas, installez Horizon Nav avec l'appli gratuite AAEnabler, nécessaire pour la plupart. " +
-            "Les demandes vocales via le micro d'Android Auto peuvent ne pas atteindre les applis hors Google Play : utilisez plutôt le bouton de recherche de l'appli.") {
-            SButton("AAEnabler") {
-                try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/malebuffy/AAEnabler")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                catch (e: Exception) { android.widget.Toast.makeText(ctx, "Pas de navigateur sur cet appareil : cherchez AAEnabler sur GitHub", android.widget.Toast.LENGTH_LONG).show() }
-            }
-        }
-    }
 }
 
 /**
@@ -1657,7 +1661,13 @@ private fun aaSettingsIntent(ctx: android.content.Context, pkg: String): android
 
 @Composable
 private fun PerformanceSection(prefs: Prefs) {
-    SGroup("Fluidité", footer = "Baissez ces réglages si la carte est lente ou si l'autoradio chauffe. La netteté et le dessin rapide s'appliquent après un redémarrage de l'appli.") {
+    // the heavy map settings live on the map pages: a quick way to them for a slow head unit
+    if (prefs.mapSource() == "mapbox") SGroup("Autoradio lent ? Essayez ceux-ci") {
+        SJump("Détail de la carte", 0, "Niveau de détail")
+        SJump("Ombres", 1, "Ombres")
+        SJump("Relief 3D", 1, "Relief 3D")
+    }
+    SGroup("Fluidité", footer = "Baissez-les si la carte semble lente ou si l'autoradio chauffe. Netteté et dessin rapide s'appliquent après redémarrage de l'appli.") {
         SChoice("Netteté de la carte", listOf("100" to "Maximale", "80" to "Équilibrée", "65" to "Légère", "50" to "Minimale"), prefs.s(PreferenceKeys.MAP_RESOLUTION, "80")) { prefs.put(PreferenceKeys.MAP_RESOLUTION, it) }
         SChoice("Images par seconde", listOf("auto" to "Auto", "20" to "20", "30" to "30", "45" to "45", "60" to "60"), prefs.s(PreferenceKeys.MAP_FPS, "auto"),
             if (prefs.s(PreferenceKeys.MAP_FPS, "auto") == "auto") "Démarre à 30 et baisse quand l'autoradio ne suit pas, pour une carte fluide" else "Plus bas, c'est plus léger pour l'autoradio") { prefs.put(PreferenceKeys.MAP_FPS, it) }
@@ -1672,6 +1682,39 @@ private fun PerformanceSection(prefs: Prefs) {
         SToggle(prefs, "Afficher le diagnostic des voies", PreferenceKeys.HD_LANE_DIAGNOSTICS, false,
             "Visible seulement en mode démo ; ne change pas le guidage par voie.")
     }
+}
+
+// ------------------------------------------------------------------ Basics
+
+/** The things most people look for first: the language and the units, and a way to the other pages they usually want. */
+@Composable
+private fun BasicsSection(prefs: Prefs, engine: NavEngine) {
+    SGroup("Unités") {
+        SChoice("Distance et vitesse", listOf("mi" to "Miles", "km" to "Kilomètres"), if (engine.imperial) "mi" else "km") { prefs.put(PreferenceKeys.DISTANCE_UNIT, it) }
+        SChoice("Horloge", listOf("auto" to "Automatique", "24" to "24 h", "12" to "12 h"), prefs.s(PreferenceKeys.CLOCK, "auto"),
+            "Automatique suit le réglage 12 / 24 h du téléphone ou de l'autoradio") { prefs.put(PreferenceKeys.CLOCK, it) }
+        SChoice("Température", listOf("C" to "°C", "F" to "°F"), if (isImperial(prefs)) "F" else "C") { prefs.put(PreferenceKeys.TEMPERATURE_UNIT, it) }
+        SChoice("Côté de conduite", listOf("" to "Automatique", "rhd" to "Conduite à droite", "lhd" to "Conduite à gauche"), prefs.s(PreferenceKeys.DRIVE, ""),
+            when (prefs.s(PreferenceKeys.DRIVE, "")) {
+                "rhd" -> "Conducteur à droite (R.-U.) : cartes à gauche, boutons à droite"
+                "lhd" -> "Conducteur à gauche (É.-U., Europe) : écran en miroir, cartes à droite"
+                else -> "Suit le pays où vous êtes" + (if (engine.mirrored) " : conduite à gauche, écran en miroir" else " : conduite à droite")
+            }) { prefs.put(PreferenceKeys.DRIVE, it) }
+    }
+    SGroup("Aller à") {
+        SJump("Jour et nuit", 0, "Jour et nuit")
+        SJump("Son et voix", 8, sub = "Guidage vocal et volume")
+        SJump("Cartes hors ligne", 12, sub = "Cartes, itinéraires et noms de villes sans réseau")
+        SJump("Clés et comptes", 16, sub = "Clés de carte et recherche")
+        SJump("Android Auto", 14, sub = "Tailles sur l'écran de la voiture et configuration")
+    }
+}
+
+/** A row that opens another page of Settings, lighting up the setting there when there is one to find. */
+@Composable
+private fun SJump(title: String, page: Int, find: String? = null, sub: String? = null) {
+    val go = LocalSettingsGo.current
+    SItem(title, sub, onClick = { go(page, find) }) { Icon(Icons.Rounded.ChevronRight, null, tint = LocalVw.current.sub) }
 }
 
 // ------------------------------------------------------------------ Keys & accounts

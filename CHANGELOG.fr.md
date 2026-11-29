@@ -5,6 +5,7 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Réglages : nouvelle page « L'essentiel » en tête (unités, et raccourcis vers Jour et nuit, Son et voix, Cartes hors ligne, Clés et comptes, Android Auto).
 - Trajet à pied dans l'appli : du parking jusqu'à la destination, et retour à la voiture garée (bouton « À pied »), avec la prochaine direction et la distance restante.
 - Destination envoyée par l'assistant vocal (« Ok Google, va à… ») : le choix de l'itinéraire attend que vous touchiez Démarrer au lieu de partir tout seul.
 - Historique des trajets : « Enregistrer comme mon itinéraire » pour les 8 derniers trajets.
@@ -194,6 +195,10 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Réglages réorganisés : « La voix ne marche pas ? » regroupe le canal audio et les options de la voix ; Satellite passe dans La carte ; Boutons de la carte dans Sur la carte ; Couleur de la carte de direction dans Carte de direction ; installation Android Auto dans la page Android Auto ; raccourcis « Autoradio lent ? » dans Performances.
+- Luminosité de nuit : démarre plus claire (affichée 100 %).
+- Android Auto : la limitation change plus tôt sur l'écran de la voiture.
+- Démo : le temps restant suit la distance restante quand on avance ou accélère.
 - Réglages de départ selon la puissance de l'appareil : lampadaires, arbres, façades, clair de lune et soleil réel activés seulement sur les appareils puissants (un appareil qui chauffe passe en léger au démarrage suivant). Vos réglages déjà faits ne changent pas.
 - Tunnels longs : la flèche continue jusqu'au bout du tunnel quand le GPS se perd.
 - Arriver du bon côté de la route : seulement là où ça compte (grands axes), sans détour inutile dans les petites rues.
