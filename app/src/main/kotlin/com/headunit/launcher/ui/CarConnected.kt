@@ -65,6 +65,24 @@ internal fun CarConnectedScreen(engine: NavEngine, onShowMap: () -> Unit, onSett
                 Text("Choisissez la destination sur l'écran de la voiture, ou partagez un lieu vers Horizon Nav depuis n'importe quelle appli et il s'y affichera.",
                     color = c.sub, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
+            // A car whose reported screen size doesn't match its resolution (so its text can come out too small or too big): asked once
+            // per car screen, and the size adjusted to the answer
+            val key = engine.prefs.s(com.headunit.launcher.PreferenceKeys.CAR_SCREEN_KEY, "")
+            if (engine.prefs.s(com.headunit.launcher.PreferenceKeys.CAR_DPI_DOUBT, "").isNotEmpty() && key.isNotEmpty() && engine.prefs.s(com.headunit.launcher.PreferenceKeys.CAR_DPI_ANSWERED, "") != key) {
+                fun answer(factor: Double) {
+                    if (factor != 1.0) engine.prefs.put(com.headunit.launcher.PreferenceKeys.CARSCALE, Math.round(engine.prefs.i(com.headunit.launcher.PreferenceKeys.CARSCALE, 100) * factor).toInt().coerceIn(40, 300))
+                    engine.prefs.put(com.headunit.launcher.PreferenceKeys.CAR_DPI_ANSWERED, key)
+                }
+                Column(Modifier.panel(10.dp, RoundedCornerShape(24.dp), c.surface).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Le texte de l'écran de la voiture a-t-il la bonne taille ?", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("La voiture annonce une taille d'écran qui ne correspond pas à sa définition : le texte peut être trop petit ou trop grand. Dites-le et l'appli l'ajustera.", color = c.sub, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ImmPill("Trop petit", { answer(1.35) })
+                        ImmPill("Trop grand", { answer(0.75) })
+                        ImmPill("C'est bien", { answer(1.0) })
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ImmPill("Afficher la carte ici", onShowMap, icon = Icons.Rounded.Map)
                 ImmPill("Réglages", onSettings, icon = Icons.Rounded.Settings)

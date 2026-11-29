@@ -300,7 +300,7 @@ object Updater {
      * Downloads the new APK with Android's download service (it carries on in the background and copes with signal drops),
      * waiting here until it's done, then opens the installer. [progress] gets short status lines. Throws when it can't.
      */
-    fun downloadAndInstall(ctx: Context, u: Update, toDownloads: Boolean = false, progress: (String) -> Unit) {
+    fun downloadAndInstall(ctx: Context, u: Update, toDownloads: Boolean = false, attempt: Int = 0, progress: (String) -> Unit) {
         val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: throw IllegalStateException("No download service")
         val dir = ctx.getExternalFilesDir(null) ?: throw IllegalStateException("No storage")
         require(UpdaterPolicy.isHttpsUrl(u.url)) { "Update URL must use HTTPS" }
@@ -367,8 +367,23 @@ object Updater {
                         } ?: throw IllegalStateException("Could not read downloaded APK")
                         val actualSha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                         if (!actualSha256.equals(u.sha256, ignoreCase = true)) {
-                            dm.remove(id)
-                            throw IllegalStateException("APK checksum verification failed; download removed")
+                            // The release's files are replaced one by one when a version is published, so for a few seconds the
+                            // checksum and the APK can be from different versions: asking now for the update again gets the pair that
+                            // belong together. The file is kept if it matches that fresh checksum; otherwise the download is tried
+                            // once more a little later, and only then does it fail
+                            val fresh = try { check() } catch (e: Exception) { null }
+                            if (fresh != null && fresh.sha256.equals(actualSha256, ignoreCase = true)) {
+                                // (matches the checksum the release now carries: carry on with this file)
+                            } else {
+                                dm.remove(id)
+                                if (attempt < 1) {
+                                    progress("Verifying download…")
+                                    try { Thread.sleep(20_000L) } catch (e: InterruptedException) { Thread.currentThread().interrupt() }
+                                    downloadAndInstall(ctx, fresh ?: u, toDownloads, attempt + 1, progress)
+                                    return
+                                }
+                                throw IllegalStateException("APK checksum verification failed; download removed")
+                            }
                         }
                         // Keep the previous APK until this download has passed verification.
                         // (never the file just downloaded, whatever name it ended up with)

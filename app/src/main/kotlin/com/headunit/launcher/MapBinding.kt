@@ -421,7 +421,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     var mapDetail = "full"
         private set
     /** "mapbox", "horizon" (the app's own soft colours, slate blue at night), "twilight" (the same, with the original purple night), "faded" or "grey". Settings > Map. */
-    private var colours = "mapbox"
+    private var colours = "horizon"
     /** Whether the style has Standard's slots (classic styles don't: the app's layers then simply go on top). */
     private var slotsOn = true
     /** Mapbox's own map is showing, whose light the app can set (the brightness slider is only offered then). */
@@ -604,7 +604,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     fun setCarTint(hex: String, pct: Int) {
         if (hex == carTint && pct == carTintStr) return
         carTint = hex; carTintStr = pct.coerceIn(0, 100)
-        if (colours == "car" && !satellite) ThemeLut.lut("car", carTint, carTintStr)?.let { setBase("theme-data", Value.valueOf(it)) }
+        if (colours == "car" && !satellite && !slotsOn) style?.let { st -> try { recolourClassic(st) } catch (e: Throwable) { } }
+        else if (colours == "car" && !satellite) ThemeLut.lut("car", carTint, carTintStr)?.let { setBase("theme-data", Value.valueOf(it)) }
     }
 
     // ---- Light and weather (Settings > Map look > Light and weather) ----
@@ -735,6 +736,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     /** Horizon or Twilight: the two sets of the app's own colours (they differ only in the night tint). */
     private fun hzFamily() = colours == "horizon" || colours == "twilight"
     private fun twilight() = colours == "twilight"
+    /** The other colour themes, painted colour by colour on the TomTom and OpenStreetMap maps. */
+    private fun classicThemed() = colours in ThemeLut.classicIds
     /** The ground's two ends: Twilight from a deep violet-blue to a pale lavender; Horizon the same brightness in slate blue with a touch of purple. */
     private fun landDark() = if (twilight()) 0x3F3A66 else 0x37475F
     private fun landLight() = if (twilight()) 0xEAE4FF else 0xE4EDFB
@@ -1363,9 +1366,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also { it.addNumberProperty("r", b) }
     }
 
-    private fun beaconFeats(): List<Feature> = crossings.filter { it.third }.flatMap { (p, b, _) ->
-        listOf(-1.0, 1.0).map { side -> val at = Furniture.offset(p, b + 90.0 * side, 5.0); Feature.fromGeometry(Point.fromLngLat(at.lon, at.lat)) }
-    }
+    // (one picture with both beacons, at the crossing itself: see beaconBitmap)
+    private fun beaconFeats(): List<Feature> = crossings.filter { it.third }.map { (p, _, _) -> Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)) }
 
     /** Stop signs on the route (from OpenStreetMap), drawn as small red octagon badges standing at the junction. */
     private var stopSigns: List<LL> = emptyList()
@@ -1458,17 +1460,22 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** A Belisha beacon: a black and white pole with an amber globe on top, its foot at the bottom of the picture. */
     private fun beaconBitmap(): Bitmap {
-        val w = 40; val h = 120
+        // Both beacons of a crossing in one picture, one pole at each side, short (the pole twice the globe's height): drawn as two pictures
+        // 5 m either side of the crossing they stood on top of each other at driving zoom, and were tall (karthikeyansr-lgtm, #481).
+        // They stand upright, so they're either side of the road you're driving, whatever way the map is turned.
+        val w = 120; val h = 64
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val cx = w / 2f
-        for (k in 0 until 6) {
-            val y0 = 34f + k * 14f
-            c.drawRect(cx - 3.5f, y0, cx + 3.5f, y0 + 14f, Paint().apply { color = if (k % 2 == 0) 0xFF111111.toInt() else 0xFFFFFFFF.toInt() })
+        val globe = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(-3f, -4f, 13f, intArrayOf(0xFFFFE08A.toInt(), 0xFFFFA000.toInt(), 0xFFE07B00.toInt()), floatArrayOf(0f, 0.6f, 1f), android.graphics.Shader.TileMode.CLAMP)
         }
-        c.drawCircle(cx, 20f, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.RadialGradient(cx - 5f, 14f, 20f, intArrayOf(0xFFFFE08A.toInt(), 0xFFFFA000.toInt(), 0xFFE07B00.toInt()), floatArrayOf(0f, 0.6f, 1f), android.graphics.Shader.TileMode.CLAMP)
-        })
+        for (cx in listOf(12f, 108f)) {
+            for (k in 0 until 4) {
+                val y0 = 24f + k * 10f
+                c.drawRect(cx - 3f, y0, cx + 3f, y0 + 10f, Paint().apply { color = if (k % 2 == 0) 0xFF111111.toInt() else 0xFFFFFFFF.toInt() })
+            }
+            c.save(); c.translate(cx, 12f); c.drawCircle(0f, 0f, 11f, globe); c.restore()
+        }
         return bmp
     }
 
@@ -2722,7 +2729,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val dayLook = !nightStyle
         bubImgs.clear(); laneImgs.clear()
         // the classic map in the Horizon colours
-        if (!slotsOn && !satellite && (hzFamily() || recolourBase || (customOn && !isMapboxStyle(wantedStyle)))) try { recolourClassic(st) } catch (e: Throwable) { }
+        if (!slotsOn && !satellite && (hzFamily() || classicThemed() || recolourBase || (customOn && !isMapboxStyle(wantedStyle)))) try { recolourClassic(st) } catch (e: Throwable) { }
         // Standard's newer settings are set once it's loaded (so a style that doesn't know one can't stop the map loading)
         if (!satellite) {
             setBase("show3dObjects", Value.valueOf(buildings3d && MapStylePolicy.supportsFullDetailFeatures(mapDetail)))
@@ -2747,7 +2754,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineOpacity(trafficOpacity()).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND)
             .minZoom(8.0)
-            .visibility(vis(trafficOn && !(routing && hideTraffic))))
+            .visibility(vis(trafficOn && !(routing && hideTraffic))),
+            // (the TomTom and OpenStreetMap maps have no layer slots: the traffic went on top of everything, and the green of the
+            // free-flowing roads beside a motorway covered their names at night. It goes under the map's first names there.)
+            if (slotsOn) null else try { st.styleLayers.firstOrNull { it.type == "symbol" && !it.id.startsWith("dl-") }?.id } catch (e: Throwable) { null })
         addS(st, GeoJsonSource.Builder("dl-alts").featureCollection(empty()).tolerance(0.1).build())
         addS(st, GeoJsonSource.Builder("dl-live-alts").featureCollection(empty()).tolerance(0.1).build())
         addS(st, GeoJsonSource.Builder("dl-live-bub").featureCollection(empty()).build())
@@ -2793,7 +2803,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, SymbolLayer("dl-zebra", "dl-zebras").inSlot(MID).iconImage("dl-zebra").iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconPitchAlignment(IconPitchAlignment.MAP).iconRotationAlignment(IconRotationAlignment.MAP).iconRotate(Expression.get("r"))
             // (sized to about 9 m across the road: the picture is 200 px wide, shown at the screen's density)
-            .iconSize(run { val d = mapView.resources.displayMetrics.density.toDouble(); zoomed(2.0, 16 to 0.06 * d, 20 to 0.96 * d) })
+            // (the picture's own shrink, not the screen's density: on the car screen the two differ, and the stripes came out the wrong size)
+            .iconSize(run { val d = imgW["dl-zebra"]?.let { 200.0 / it.coerceAtLeast(1f) } ?: mapView.resources.displayMetrics.density.toDouble(); zoomed(2.0, 16 to 0.06 * d, 20 to 0.96 * d) })
             .iconOpacity(0.92).iconEmissiveStrength(0.8).minZoom(16.0))
         // stop signs on the route: a small badge that stands up at the junction (from zoom 14)
         addImg(st, "dl-stop", stopBitmap())
@@ -2809,8 +2820,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconSize(sized("dl-giveway") { signSize("dl-giveway", SIGN_SMALL) }).iconEmissiveStrength(1.0).minZoom(14.0))
         addL(st, SymbolLayer("dl-beacon", "dl-beacons").inSlot(TOP).iconImage("dl-beacon").iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconAnchor(IconAnchor.BOTTOM).iconPitchAlignment(IconPitchAlignment.VIEWPORT)
-            // (60% bigger than they were: they were hard to make out)
-            .iconSize(zoomed(1.6, 14 to 0.34, 16 to 0.52, 20 to 1.45)).iconEmissiveStrength(1.0).minZoom(14.0))
+            // (sized like the stop signs, from the app's own screen scale: a fixed size left them a few pixels across on a sharp
+            // phone screen, where the picture is shrunk to the screen's density, so they seemed to be missing, #427. Both poles in one
+            // picture, short and set apart, #481.)
+            .iconSize(sized("dl-beacon") { signSize("dl-beacon", SIGN_BEACON, fallbackW = 120f, routeMin = false) }).iconEmissiveStrength(1.0).minZoom(14.0))
         // speed bumps and raised tables on the active route, from the same OpenStreetMap data as the warnings
         addImg(st, "dl-bump", speedBumpBitmap())
         addS(st, GeoJsonSource.Builder("dl-bumps").featureCollection(FeatureCollection.fromFeatures(speedBumpFeats())).build())
@@ -3101,7 +3114,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             // the Horizon colours' own 3D buildings
             try {
                 if (st.styleLayerExists("dl-building-3d")) st.setStyleLayerProperty("dl-building-3d", "visibility", Value.valueOf(if (b3d) "visible" else "none"))
-                else if (b3d && hzFamily()) recolourClassic(st)
+                else if (b3d && (hzFamily() || classicThemed())) recolourClassic(st)
             } catch (e: Throwable) { }
         }
     }
@@ -3190,26 +3203,32 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val dark = nightStyle
         // Custom colours (Settings > Map) on the TomTom and OpenStreetMap maps: the parts picked there replace the Horizon colours
         val own = if (isMapboxStyle(wantedStyle)) emptyMap() else customSpec()?.colours ?: emptyMap()
-        val land = own["land"] ?: if (dark) "#2D3358" else "#F4F2EE"
-        val water = own["water"] ?: if (dark) "#2A6682" else "#AADAF5"
-        val park = own["green"] ?: if (dark) "#2E5C5E" else "#CDEBC4"
-        val bld = own["buildings"] ?: if (dark) "#454C78" else "#E7E5E1"
+        // Horizon at night is slate blue, as on Mapbox's map; Twilight (and the day colours, which are the same) keep the deeper purple-blue
+        val slate = dark && colours != "twilight"
+        fun nt(violet: String, slateBlue: String) = if (slate) slateBlue else violet
+        // the other themes (Ember, Mono Night, Arctic...): each colour as that theme shows it
+        val themed = classicThemed()
+        fun th(hex: String) = if (themed) ThemeLut.recolour(colours, hex, carTint, carTintStr) else hex
+        val land = th(own["land"] ?: if (dark) nt("#2D3358", "#303D55") else "#F4F2EE")
+        val water = th(own["water"] ?: if (dark) "#2A6682" else "#AADAF5")
+        val park = th(own["green"] ?: if (dark) "#2E5C5E" else "#CDEBC4")
+        val bld = th(own["buildings"] ?: if (dark) nt("#454C78", "#495874") else "#E7E5E1")
         // (by day the original made road fills 20% darker after painting them white: #CCCCCC)
-        val roadFill = own["roads"] ?: if (dark) "#464E7C" else "#CCCCCC"
-        val roadCase = if (dark) "#262B4B" else "#DCDAD5"
-        val hwyFill = own["main"] ?: if (dark) "#5E67A0" else "#CCCCCC"
-        val hwyCase = if (dark) "#2B3052" else "#CFCCC6"
-        val rail = if (dark) "#454C70" else "#D2D0CB"
-        val text = if (dark) "#C9CEE8" else "#5F6368"
-        val halo = if (dark) "#2D3358" else "#FFFFFF"
-        val roadText = if (dark) "#D3D8F0" else "#3E4459"
-        val roadHalo = if (dark) "#252A48" else "#F4F6FB"
+        val roadFill = th(own["roads"] ?: if (dark) nt("#464E7C", "#4A5B78") else "#CCCCCC")
+        val roadCase = th(if (dark) nt("#262B4B", "#293448") else "#DCDAD5")
+        val hwyFill = th(own["main"] ?: if (dark) nt("#5E67A0", "#63779B") else "#CCCCCC")
+        val hwyCase = th(if (dark) nt("#2B3052", "#2E394F") else "#CFCCC6")
+        val rail = th(if (dark) nt("#454C70", "#48566D") else "#D2D0CB")
+        val text = th(if (dark) nt("#C9CEE8", "#CBD5E6") else "#5F6368")
+        val halo = th(if (dark) nt("#2D3358", "#303D55") else "#FFFFFF")
+        val roadText = th(if (dark) nt("#D3D8F0", "#D5DFEE") else "#3E4459")
+        val roadHalo = th(if (dark) nt("#252A48", "#283245") else "#F4F6FB")
         val parkWords = listOf("park", "green", "forest", "wood", "grass", "vegetation", "nature", "garden", "golf", "cemetery", "recreation", "pitch", "meadow", "scrub", "farm")
         val roadWords = listOf("road", "street", "motorway", "trunk", "highway", "primary", "secondary", "tertiary", "residential", "service", "link", "ramp", "track", "bridge", "tunnel", "path", "pedestrian", "transportation")
         val hwyWords = listOf("motorway", "trunk", "highway", "freeway", "expressway")
         val greenKinds = "[\"grass\",\"wood\",\"forest\",\"park\",\"garden\",\"meadow\",\"scrub\",\"heath\",\"farmland\",\"farm\",\"orchard\",\"vineyard\",\"recreation_ground\",\"recreation\",\"pitch\",\"golf_course\",\"golf\",\"cemetery\",\"nature_reserve\",\"village_green\",\"allotments\",\"common\",\"grassland\",\"tree\",\"trees\",\"wetland\",\"playground\",\"sports_centre\",\"green\"]"
         val greenByClass = Expression.fromRaw("[\"match\",[\"downcase\",[\"to-string\",[\"coalesce\",[\"get\",\"class\"],[\"get\",\"subclass\"],[\"get\",\"kind\"],[\"get\",\"type\"],\"\"]]],$greenKinds,\"$park\",\"$land\"]")
-        val cols = if (dark) listOf("#3C4370", "#454C7E", "#51598F", "#5F68A0") else listOf("#F1EFEB", "#E9E7E3", "#E0DED9", "#D6D4CF")
+        val cols = (if (dark) (if (slate) listOf("#404F6C", "#495A7A", "#56688A", "#64779B") else listOf("#3C4370", "#454C7E", "#51598F", "#5F68A0")) else listOf("#F1EFEB", "#E9E7E3", "#E0DED9", "#D6D4CF")).map { th(it) }
         val extColour = Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"case\",[\"has\",\"render_height\"],[\"to-number\",[\"get\",\"render_height\"]],[\"has\",\"height\"],[\"to-number\",[\"get\",\"height\"]],10],0,\"${cols[0]}\",20,\"${cols[1]}\",60,\"${cols[2]}\",150,\"${cols[3]}\"]")
         fun set(id: String, prop: String, v: Value) { try { st.setStyleLayerProperty(id, prop, v) } catch (e: Throwable) { } }
         fun set(id: String, prop: String, hex: String) = set(id, prop, Value.valueOf(hex))
@@ -3339,6 +3358,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private val SIGN_CAM = 40.0
     private val SIGN_HAZ = 34.0
     private val SIGN_SMALL = 28.0
+    /** The beacon pair's width (both poles), in the app's units: the globes about 9 units across, the poles about 45 apart. */
+    private val SIGN_BEACON = 56.0
     private val SIGN_FAV = 36.0
     /** Each sign layer and how its size is worked out, so they can all be resized when the screen's scale changes. */
     private val signLayers = LinkedHashMap<String, () -> Expression>()
@@ -3348,18 +3369,24 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private val signZooms = listOf(10.0 to 0.7, 12.0 to 0.75, 13.0 to 0.8, 15.0 to 0.9, 17.0 to 1.0, 19.0 to 1.05)
 
     /** How wide a sign is at full size, in the app's own screen units, and so how wide it shows on the map at [z]. */
-    private fun signWidth(baseUi: Double, z: Double, f: Double): Double = maxOf(baseUi * kEff * f, 1.5 * routeAt(z))
+    private fun signWidth(baseUi: Double, z: Double, f: Double, routeMin: Boolean = true): Double =
+        if (routeMin) maxOf(baseUi * kEff * f, 1.5 * routeAt(z)) else baseUi * kEff * f
 
     /**
-     * [uiK] for sizing signs and cards on the map. On the car screen they're sized from the screen itself: the speed limit sign (56
-     * units wide) takes about 7.5% of the screen's short edge at Overall size 100%, whatever the screen's resolution, growing with
-     * Overall size. Sizing them from the app's own card scale (which is made small on purpose there) left them tiny on one car
-     * screen and huge on another (TheHairforce #449, joebGer19 #455, desko1973 #470).
+     * [uiK] for sizing signs and cards on the map. On the car screen they follow the same unit as the car's cards, 1.4 times over,
+     * kept so the speed limit sign is 7 to 9% of the screen's short edge ([ScreenFit.carSignPx]), growing with Overall size. They
+     * used to be worked out from the pixels alone, apart from the cards, and the two didn't agree (TheHairforce #449, joebGer19
+     * #455, desko1973 #470).
      */
-    private val carBase: Double by lazy {
-        try { val dm = ctx.resources.displayMetrics; minOf(dm.widthPixels, dm.heightPixels) / (pixelRatioUsed.coerceAtLeast(1f) * 747.0) } catch (e: Throwable) { 1.0 }
+    private val carShortPx: Int by lazy {
+        try { val dm = ctx.resources.displayMetrics; minOf(dm.widthPixels, dm.heightPixels) } catch (e: Throwable) { 720 }
     }
-    private val kEff: Double get() = if (onCar) (carBase * carUser).coerceIn(0.4, 3.0) else uiK
+    private val kEff: Double get() = if (onCar) {
+        val pr = pixelRatioUsed.coerceAtLeast(0.5f)
+        // (the cards' unit at Overall size 100%: what the car screen sent with setUiPx, without Overall size)
+        val unit = (uiK * pr / carUser).toFloat()
+        (ScreenFit.carSignPx(unit, carShortPx) * carUser / pr).coerceIn(0.4, 3.0)
+    } else uiK
 
     /**
      * The size for a sign on the map drawn from picture [id] (or [fallbackW] map units wide when it isn't added yet): [baseUi]
@@ -3368,12 +3395,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * number of pixels, so they came out a different size on every screen. With [perFeature], each feature's "sc" (its own size
      * setting) multiplies it too.
      */
-    private fun signSize(id: String, baseUi: Double, perFeature: Boolean = false, fallbackW: Float = 48f): Expression {
+    private fun signSize(id: String, baseUi: Double, perFeature: Boolean = false, fallbackW: Float = 48f, routeMin: Boolean = true): Expression {
         val w = (imgW[id] ?: fallbackW).coerceAtLeast(4f).toDouble()
         val args = ArrayList<Expression>()
         args += Expression.linear(); args += Expression.zoom()
         for ((z, f) in signZooms) {
-            val size = signWidth(baseUi, z, f) / w
+            val size = signWidth(baseUi, z, f, routeMin) / w
             args += lit(z)
             args += if (perFeature) Expression.product(lit(size), Expression.coalesce(Expression.get("sc"), lit(1.0))) else lit(size)
         }

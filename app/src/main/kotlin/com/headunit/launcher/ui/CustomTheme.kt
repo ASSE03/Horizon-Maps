@@ -81,7 +81,7 @@ internal fun CustomThemeGroup(prefs: Prefs, engine: com.headunit.launcher.NavEng
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             try {
-                val on = prefs.s(PreferenceKeys.MAP_COLOURS, "mapbox") == "custom"
+                val on = prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") == "custom"
                 if (on) map.setColours(prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox"))
                 map.setCustom(on, prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
             } catch (e: Exception) { }
@@ -132,7 +132,7 @@ internal fun CustomThemeGroup(prefs: Prefs, engine: com.headunit.launcher.NavEng
                 valueRange = 60f..180f, steps = 11,
                 colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.tile))
         }
-        if (night) SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit (pour chaque thème ; aussi dans Lumière et 3D ; gardée aussitôt)", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 100)
+        if (night) SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit (pour chaque thème ; aussi dans Lumière et 3D ; gardée aussitôt)", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 50)
         // save: keeps the changes, and with a name also adds them to Your themes
         var name by remember { mutableStateOf("") }
         SFieldItem("Nom (facultatif)", name, "Donnez-lui un nom pour le garder aussi dans Vos thèmes", placeholder = "Mon thème") { name = it }

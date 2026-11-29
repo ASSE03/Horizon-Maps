@@ -5,6 +5,11 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Trajet à pied dans l'appli : du parking jusqu'à la destination, et retour à la voiture garée (bouton « À pied »), avec la prochaine direction et la distance restante.
+- Destination envoyée par l'assistant vocal (« Ok Google, va à… ») : le choix de l'itinéraire attend que vous touchiez Démarrer au lieu de partir tout seul.
+- Historique des trajets : « Enregistrer comme mon itinéraire » pour les 8 derniers trajets.
+- Android Auto : taille de l'écran de la voiture en un choix (Compacte, Normale, Grande, Très grande) ; question sur la taille du texte quand la voiture annonce un écran incohérent.
+- Sur un écran vertical : options pour garder visibles le prochain arrêt, les aires et la météo, le coût du carburant, toutes les informations, et pour mettre la barre de recherche et les boutons de la carte en bas.
 - Assombrir l'écran dans les tunnels (Réglages › Écran) : quand l'itinéraire passe dans un tunnel, de jour comme de nuit.
 - Utiliser le GPS de la voiture (Réglages › Android Auto, activé par défaut) : désactivez-le si la flèche se met de travers ou est en retard.
 - Avance de la flèche automatique : « Auto » mesure le retard du GPS dans les virages grâce au gyroscope du téléphone (Réglages › En conduisant › Avance de la flèche).
@@ -189,6 +194,15 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Réglages de départ selon la puissance de l'appareil : lampadaires, arbres, façades, clair de lune et soleil réel activés seulement sur les appareils puissants (un appareil qui chauffe passe en léger au démarrage suivant). Vos réglages déjà faits ne changent pas.
+- Tunnels longs : la flèche continue jusqu'au bout du tunnel quand le GPS se perd.
+- Arriver du bon côté de la route : seulement là où ça compte (grands axes), sans détour inutile dans les petites rues.
+- Bouchons : bandeau « Embouteillage » à part (réglé comme les incidents dans la grille des alertes).
+- Radars tronçons : la ligne de moyenne reste affichée après un recalcul et sur Android Auto.
+- Android Auto : le GPS du téléphone remplace celui de la voiture seulement s'il est bon et d'accord avec elle ; parkings avec un nom proposés en premier.
+- Passages piétons, ralentisseurs et stops mieux trouvés sur les routes sinueuses.
+- Image « Puis au rond-point » orientée vers la vraie sortie.
+- Alertes : une à la fois ; une alerte radar passe devant les autres.
 - Recherche : si rien n'est trouvé en France, la recherche est refaite partout (une ville à l'étranger est trouvée sans changer de réglage).
 - Écoles : seulement celles vraiment au bord de la route.
 - Balises lumineuses à chaque passage piéton zébré, plus grandes.

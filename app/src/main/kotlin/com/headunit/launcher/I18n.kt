@@ -777,6 +777,7 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nMapDiagnostics.rows(code))
         for (code in m.keys) addOwn(m, code, I18nFavouriteSort.rows(code))
         for (code in m.keys) addOwn(m, code, I18nPhoneParking.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nWalkTo.rows(code))
         for (code in m.keys) addOwn(m, code, I18nChargerFilter.rows(code))
         for (code in m.keys) addOwn(m, code, I18nCleanView.rows(code))
         for (code in m.keys) addOwn(m, code, I18nSpeedAlert.rows(code))
@@ -799,6 +800,12 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nClusterText.rows(code))
         for (code in m.keys) addOwn(m, code, I18nReportUpdate.rows(code))
         for (code in m.keys) addOwn(m, code, I18nCarGps.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nPopups.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nCarSizes.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nUpright.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nUpright2.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nRecentPlaces.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nCarFit.rows(code))
         for (code in m.keys) addOwn(m, code, I18nDimTunnel.rows(code))
         for (code in m.keys) addOwn(m, code, I18nOsmCheck.rows(code))
         // (Macedonian's share of the per-feature files above, kept together, #432)
@@ -4090,7 +4097,7 @@ object L {
         "Skip to the next turn" to listOf("Salta alla prossima svolta", "Saltar para a próxima viragem", "Przejdź do następnego skrętu"),
         "Skip turn" to listOf("Salta svolta", "Próxima viragem", "Pomiń skręt"),
         "End demo" to listOf("Termina demo", "Terminar demo", "Zakończ demo"),
-        "Take it at {0}" to listOf("Affrontala a {0}", "Faça-a a {0}", "Pokonaj go z prędkością {0}"),
+        "Take it at {0}" to listOf("Affrontala a {0}", "Faça-a a {0}", "Zwolnij do {0}"),
         "SHARP BEND" to listOf("CURVA PERICOLOSA", "CURVA PERIGOSA", "OSTRY ZAKRĘT"),
         "Sharp bends" to listOf("Curve pericolose", "Curvas perigosas", "Ostre zakręty"),
         "Bends that need slowing for are striped yellow on the route, with a warning and a comfortable speed before each" to listOf("Le curve in cui rallentare sono a strisce gialle sul percorso, con un avviso e una velocità comoda prima di ognuna", "As curvas em que é preciso abrandar ficam riscadas a amarelo no percurso, com um aviso e uma velocidade confortável antes de cada uma", "Zakręty wymagające zwolnienia są na trasie w żółte pasy, z ostrzeżeniem i wygodną prędkością przed każdym"),

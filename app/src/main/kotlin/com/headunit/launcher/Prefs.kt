@@ -71,6 +71,8 @@ internal object PreferenceKeys {
     const val CAR_TURN_ARROW = "carturnarrow"
     const val CAR_TURN_HEIGHT = "carturnheight"
     const val CAR_TURN_WIDTH = "carturnwidth"
+    /** The Overall size (percent) the car's turn card was sized at with its own sliders, which it then keeps; 0 = follows Overall size. */
+    const val CAR_TURN_AT_SCALE = "carturnatscale"
     const val CAR_TEXT_SIZE = "cartextsize"
     const val CAR_SPEED_SIZE = "carspeedsize"
     /** The speed limit sign on the car screen, as a percentage of its usual size (pc4096: it looked too small beside the speedometer). */
@@ -108,6 +110,27 @@ internal object PreferenceKeys {
     const val CAM_HOW = "camhow"
     /** The camera banner on screen as you come up to one (#436). */
     const val CAM_POPUP = "campopup"
+    /** Upright screen: the trip sheet is slim; these keep a part of it showing all the time (all off to start with). */
+    const val SHEET_BAR_FULL = "sheetbarfull"
+    const val SHEET_NEXT_STOP = "sheetnextstop"
+    const val SHEET_CHIPS = "sheetchips"
+    const val SHEET_FUEL = "sheetfuel"
+    /** Upright screen, home sheet: every notice shows when it's folded (off: the two most important, and how many more). */
+    const val SHEET_ALL_NOTICES = "sheetallnotices"
+    /** Upright screen, not on a route: the search bar at the bottom, within reach, instead of at the top (off to start with). */
+    const val SEARCH_BOTTOM = "searchbottom"
+    /** The car screen as last reported ("1801x809@240") and whether its dpi looks wrong for its size ("small", "large" or ""), written by the
+     *  car's session and read by the phone, which asks once whether the text there is the right size. */
+    const val CAR_SCREEN_KEY = "carscreenkey"
+    const val CAR_DPI_DOUBT = "cardpidoubt"
+    /** The car screen (its key) the question was last answered for. */
+    const val CAR_DPI_ANSWERED = "cardpianswered"
+    /** The map buttons at the bottom right, above or beside the speed, where a thumb reaches, instead of at the side or top (off to start with). */
+    const val RAIL_REACH = "railreach"
+    /** Say a new speed limit when it goes up too (off: only when it goes down). */
+    const val LIMIT_UP_TOO = "limituptoo"
+    /** Pop-ups for every warning (schools, bumps, weather…); off (the default) only cameras, sharp bends and traffic jams pop up. */
+    const val ALL_POPUPS = "allpopups"
     /** The services list along the route: motorway services only, without rest and picnic areas (#437). */
     const val SERVICES_MW_ONLY = "svcmwonly"
     const val VOICE = "voice"
@@ -429,6 +452,8 @@ internal object PreferenceKeys {
     const val ORBIT_DIR = "orbitdir"
     /** Where you left the car, "lat,lon,time" (saved on the phone when Android Auto disconnects). */
     const val PARKED_SPOT = "parkedspot"
+    /** When you were last driving (wall-clock ms), so "Park here" still shows if the app was closed just after you stopped (#485). */
+    const val LAST_DRIVING = "lastdriving"
     /** Phone-to-car link: the pairing code, this device's part ("car" receives, "phone" sends), and the last message taken. */
     const val LINK_CODE = "linkcode"
     const val LINK_ROLE = "linkrole"
@@ -531,6 +556,7 @@ class Prefs(ctx: Context) {
         }.also { RAW = it }
     }
     private val states get() = STATES
+    init { DeviceClass.init(ctx) }
 
     private companion object {
         val LOCK = Any()
@@ -655,7 +681,7 @@ fun Prefs.setApiKey(k: String) {
 
 /** The locator setting as the map takes it: its style and colour ("model" takes "<arrow|car>|<colour>"). */
 fun Prefs.locatorSpec(): Pair<String, String> {
-    val loc = s(PreferenceKeys.LOCATOR, "arrow")
+    val loc = locatorStyle()
     return when (loc) {
         "custom" -> loc to (s(PreferenceKeys.LOCATOR_IMAGE, "0") + "|" + (if (b(PreferenceKeys.LOCATOR_IMAGE_TURNS, true)) "1" else "0") + "|" + (if (b(PreferenceKeys.LOCATOR_IMAGE_CIRCLE, false)) "1" else "0") + "|" + (if (b(PreferenceKeys.LOCATOR_IMAGE_CLEAR, true)) "1" else "0"))
         "model" -> {
@@ -683,7 +709,10 @@ fun Prefs.carArrowScale(): Float =
     carScreenFit * ((s(PreferenceKeys.ARROW_PERCENT, "240").toIntOrNull() ?: 240) / 100f).coerceIn(0.6f, 5f) * 0.9f * (i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f)
 
 /** Settings > Map > Map detail: "full", "lite" or "lightest" (the old "Light map" switch counts as lite). */
-fun Prefs.mapDetail(): String = s(PreferenceKeys.MAP_DETAIL, if (b(PreferenceKeys.MAP_LITE, false)) "lite" else "full")
+fun Prefs.mapDetail(): String = s(PreferenceKeys.MAP_DETAIL, if (b(PreferenceKeys.MAP_LITE, false) || !DeviceClass.strong()) "lite" else "full")
+
+/** Your arrow: the real 3D model on a strong device, the 3D arrow (a picture of a 3D shape) on a weaker one, until you choose. */
+fun Prefs.locatorStyle(): String = s(PreferenceKeys.LOCATOR, if (DeviceClass.strong()) "model" else "arrow")
 
 
 /** Whether Mapbox's HD roads are wanted: the setting, or by itself only in the UK (elsewhere they could hide the ordinary streets). */

@@ -245,6 +245,8 @@ class CarNavSession : Session() {
                 // stop / Go here instead) rather than throwing the trip away. The Assistant offers to add it as a stop, and
                 // then sends the same plain "navigate" as for a new destination, so the app can't tell which was meant
                 val ask = !asStop && e.driving() && e.prefs.b(PreferenceKeys.CAR_TAPS_SEEN, false)
+                // (the route choice waits for a tap: hands-free there is no time to pick before a countdown starts the first route)
+                if (!asStop) e.voiceAsked()
                 android.util.Log.i("CarNav", "navigate intent: $raw stop=${t?.addStop} driving=${e.driving()} ask=$ask coords=${p != null}")
                 when {
                     // "add a stop at …" while driving (intent=add_a_stop): the next stop, keeping where you're going. It used to
@@ -340,7 +342,14 @@ class CarNavSession : Session() {
         mapScreen = screen
         surface = CarSurface(carContext) { map -> startEngine(map) }
         surface.actions = object : com.headunit.launcher.ui.CarActions {
-            override fun search() { com.headunit.launcher.ui.CarSearch.let { if (!it.open) it.reset(); it.open = true }; com.headunit.launcher.ui.CarStops.open = false; com.headunit.launcher.ui.CarSettingsCard.open = false; screen.invalidate() }
+            // (straight to Android Auto's search screen with the car's keyboard, which lists Home, Work, recent and saved places before
+            // anything is typed: the app's own search card came up first and then this one, two screens for one search,
+            // Dry-Secretary2456. The card is still what the microphone opens)
+            override fun search() {
+                com.headunit.launcher.ui.CarSearch.open = false; com.headunit.launcher.ui.CarStops.open = false; com.headunit.launcher.ui.CarSettingsCard.open = false
+                screen.invalidate()
+                screen.screenManager.push(SearchScreen(carContext, holder, mode = "ask"))
+            }
             override fun stops() { com.headunit.launcher.ui.CarSearch.open = false; com.headunit.launcher.ui.CarSettingsCard.open = false; com.headunit.launcher.ui.CarStops.show(); screen.invalidate() }
             override fun addStopSearch() { com.headunit.launcher.ui.CarStops.open = false; com.headunit.launcher.ui.CarSearch.let { it.reset(); it.forStop = true; it.open = true }; screen.invalidate() }
             override fun voiceSearch() { com.headunit.launcher.ui.CarSearch.let { if (!it.open) it.reset(); it.open = true }; screen.invalidate(); voice.toggle() }
@@ -418,7 +427,7 @@ class CarNavSession : Session() {
         map.setBlendTraffic(prefs.b(PreferenceKeys.BLEND_TRAFFIC, true))
         map.setCarModel(prefs.s(PreferenceKeys.CAR_MODEL, "saloon"))
         map.setRoadNameScale(prefs.i(PreferenceKeys.CAR_ROAD_NAME_SIZE, 100).coerceIn(70, 200) / 100f)
-        val mapCols = prefs.s(PreferenceKeys.MAP_COLOURS, "mapbox")
+        val mapCols = prefs.s(PreferenceKeys.MAP_COLOURS, "horizon")
         map.setColours(if (mapCols == "custom") prefs.s(PreferenceKeys.CUSTOM_BASE, "mapbox") else mapCols)
         map.setFont(prefs.s(PreferenceKeys.MAP_FONT, ""))
         map.setCustom(mapCols == "custom", prefs.s(PreferenceKeys.CUSTOM_DAY, ""), prefs.s(PreferenceKeys.CUSTOM_NIGHT, ""), prefs.i(PreferenceKeys.CUSTOM_ROUTE_W, 100))
@@ -431,13 +440,13 @@ class CarNavSession : Session() {
         map.setLightOpts(com.headunit.launcher.lightOptsFrom(prefs))
         // (3D buildings and trees as set on the phone: the car's map used to keep them on whatever the setting, GitHub)
         map.setView(prefs.b(PreferenceKeys.SATELLITE, false) && !com.headunit.launcher.Plus.free, prefs.b(PreferenceKeys.BUILDINGS_3D, true))
-        map.treesEnabled(prefs.b(PreferenceKeys.TREES, true))
+        map.treesEnabled(prefs.b(PreferenceKeys.TREES, com.headunit.launcher.DeviceClass.strong()))
         // fork FR : sur la voiture, seulement si « Lampadaires sur Android Auto » est aussi activé
-        map.lampsEnabled(prefs.b(PreferenceKeys.LAMPS, true) && prefs.b(PreferenceKeys.CAR_LAMPS, true))
+        map.lampsEnabled(prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong()) && prefs.b(PreferenceKeys.CAR_LAMPS, true))
         map.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
         map.setLogoCorner(prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr"))
-        map.setExtras(prefs.b(PreferenceKeys.FACADES, true), prefs.b(PreferenceKeys.LANDMARKS3D, true), prefs.b(PreferenceKeys.PATHS, true), prefs.b(PreferenceKeys.TERRAIN, false),
-            false, prefs.b(PreferenceKeys.FURNITURE3D, true), prefs.b(PreferenceKeys.CLEARVIEW, true))
+        map.setExtras(prefs.b(PreferenceKeys.FACADES, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.LANDMARKS3D, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.PATHS, true), prefs.b(PreferenceKeys.TERRAIN, false),
+            false, prefs.b(PreferenceKeys.FURNITURE3D, com.headunit.launcher.DeviceClass.strong()), prefs.b(PreferenceKeys.CLEARVIEW, true))
         // fork FR : la vue satellite choisie dans les réglages vaut aussi pour l'écran de la voiture
         map.setView(prefs.b(PreferenceKeys.SATELLITE, false), prefs.b(PreferenceKeys.BUILDINGS_3D, true))
         map.setHdRoads(com.headunit.launcher.hdRoadsWanted(prefs, prefs.s(PreferenceKeys.COUNTRYDETECTED, "")))
@@ -466,7 +475,7 @@ class CarNavSession : Session() {
                 val p = Prefs(carContext.applicationContext)
                 holder.map?.setWeatherCode(code)
                 val shown = p.mapWeather(code)
-                holder.map?.setWeather(if (p.b(PreferenceKeys.RAIN_EFFECTS, false)) shown else null)
+                holder.map?.setWeather(if (p.b(PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong())) shown else null)
                 holder.map?.setSky(if (p.b(PreferenceKeys.SKYWEATHER, true)) shown else null)
             } catch (e: Exception) { }
         }
@@ -539,14 +548,8 @@ class CarSurface(private val carContext: CarContext, private val onReady: (MapBi
     private fun fitScale() {
         val dens = displayDensity.coerceAtLeast(0.5f)
         val short = minOf(width, height).toFloat()
-        // Keep Android Auto overlays close to standard navigation UI sizing; large screens should
-        // not inflate buttons/cards. Only allow a small adjustment for unusually compact surfaces.
-        // a narrow part of the screen (Android Auto's split screen) can go smaller still, so the cards fit beside the map
-        val narrow = width < 760 || width < height
-        // a small, low-resolution screen (7" 1024x600, 800x480) gets smaller cards, text and arrow so the map stays usable (#367)
-        val perUnit = (short / 1050f).coerceIn(dens * (if (narrow) 0.45f else 0.5f), dens * 0.98f)
-        // (a squarer screen, like Renault's upright ones, smaller again for its shape: #418)
-        uiScale.value = perUnit / dens * com.headunit.launcher.CarScalePolicy.shapeFactor(width, height)
+        // (the rule, from the size the car reports kept within the pixel rule, and the screens it's checked against: ScreenFit)
+        uiScale.value = com.headunit.launcher.ScreenFit.carUnitPx(width, height, Math.round(dens * 160f)) / dens
         val fit = (short / 900f).coerceIn(0.55f, 1f)
         if (fit != carScreenFit) {
             carScreenFit = fit
@@ -1598,7 +1601,8 @@ class SearchScreen(carContext: CarContext, private val holder: CarHolder, initia
                 list.addItem(r.build())
             }
         }
-        if (query.length >= 3) for (p in shown.take((limit - (if (onRoute || chainN >= 2) 1 else 0)).coerceIn(1, 12))) {
+        // (not the last search's places under the new words while this one is on its way)
+        if (query.length >= 3 && !waiting) for (p in shown.take((limit - (if (onRoute || chainN >= 2) 1 else 0)).coerceIn(1, 12))) {
             // the shop's logo (once it's been loaded) or a red pin, the name, and how far it is with the address under it
             val r = Row.Builder().setTitle(p.name).setImage(logoIcon(p) ?: rowIcon(carContext, R.drawable.ic_car_pin, 0xFFEA4335.toInt()))
             val line = listOf(distFrom(e, p), p.sub).filter { it.isNotBlank() }.joinToString(" · ")
@@ -1625,8 +1629,11 @@ class SearchScreen(carContext: CarContext, private val holder: CarHolder, initia
             }
         }).setHeaderAction(Action.BACK).setSearchHint("Rechercher un lieu").setInitialSearchText(query)
             .setShowKeyboardByDefault(keyboard && (query.isEmpty() || typingNow))
-        // still searching: Android Auto's own spinner, rather than the last search's places under the new words
-        return (if (waiting && query.length >= 3) b.setLoading(true) else b.setItemList(list.build())).build()
+        // still searching: "Searching…" in the list, not Android Auto's own spinner: on some cars going to the spinner and back
+        // emptied the search box, so after three letters what had been typed was gone and the search never got further
+        // (Dry-Secretary2456)
+        if (waiting && query.length >= 3) list.setNoItemsMessage("Recherche…")
+        return b.setItemList(list.build()).build()
     }
 }
 

@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -84,10 +85,12 @@ import com.headunit.launcher.NavEngine
 import com.headunit.launcher.OfflinePlaces
 import com.headunit.launcher.OwnModel
 import com.headunit.launcher.Place
+import com.headunit.launcher.Trip
 import com.headunit.launcher.Prefs
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.carSpeedSpot
 import com.headunit.launcher.setCarSpeedSpot
+import com.headunit.launcher.locatorStyle
 import com.headunit.launcher.mapSource
 import com.headunit.launcher.mapDetail
 import com.headunit.launcher.setApiKey
@@ -342,9 +345,10 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
     }
     val mapboxMap = prefs.mapSource() == "mapbox"
     SGroup("Couleurs et lettrage") {
-        // TomTom and OpenStreetMap: Horizon, Twilight or your own colours
-        val shown = prefs.s(PreferenceKeys.MAP_COLOURS, "mapbox").let { if (!mapboxMap && it !in setOf("horizon", "twilight", "custom")) "horizon" else it }
-        MapColoursPicker(shown, only = if (mapboxMap) null else setOf("horizon", "twilight", "custom")) { picked ->
+        // TomTom and OpenStreetMap: every set but Mapbox's own colours (which are Mapbox's map as it comes)
+        val otherMaps = setOf("horizon", "twilight", "faded", "grey", "ember", "mono", "forest", "arctic", "contrast", "sepia", "neon", "pastel", "car", "custom")
+        val shown = prefs.s(PreferenceKeys.MAP_COLOURS, "horizon").let { if (!mapboxMap && it !in otherMaps) "horizon" else it }
+        MapColoursPicker(shown, only = if (mapboxMap) null else otherMaps) { picked ->
             val now = shown
             // Custom starts as exactly the theme you had (nothing changes until you change something)
             if (picked == "custom" && now != "custom") {
@@ -353,7 +357,7 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
             }
             prefs.put(PreferenceKeys.MAP_COLOURS, picked)
         }
-        if (prefs.s(PreferenceKeys.MAP_COLOURS, "mapbox") == "car") {
+        if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") == "car") {
             SItem("Couleur de l'éclairage de la voiture", "La carte en prend une touche, surtout la nuit")
             val cur = prefs.s(PreferenceKeys.CAR_TINT, "#8A5AD0")
             Row(Modifier.padding(start = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -370,7 +374,7 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
         if (mapboxMap) SChoice("Police", listOf("" to "Standard") + com.headunit.launcher.MAP_FONTS.map { it to it }, prefs.s(PreferenceKeys.MAP_FONT, ""),
             "La police des noms de routes et de lieux sur la carte", wrap = true) { prefs.put(PreferenceKeys.MAP_FONT, it) }
     }
-    if (prefs.s(PreferenceKeys.MAP_COLOURS, "mapbox") == "custom") CustomThemeGroup(prefs, engine)
+    if (prefs.s(PreferenceKeys.MAP_COLOURS, "horizon") == "custom") CustomThemeGroup(prefs, engine)
     if (prefs.mapSource() == "mapbox") SavedThemesGroup(prefs)
     SGroup("La carte") {
         // only the choices that work here: the free Play version is always OpenStreetMap (no choice at all), Plus can't show
@@ -399,12 +403,12 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
 @Composable
 private fun LightSection(prefs: Prefs) {
     if (prefs.mapSource() == "mapbox") SGroup("Lumière") {
-        SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit. 100 % correspond à l'éclairage de nuit de Mapbox", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 100)
-        SToggle(prefs, "Clair de lune la nuit", PreferenceKeys.MOONLIT, false, "Comme au crépuscule, mais avec la lune : une lumière bleue rasante aux ombres longues et douces, à la place de l'éclairage de nuit plat de Mapbox. Le ciel nocturne et vos couleurs restent")
-        if (prefs.b(PreferenceKeys.MOONLIT, false))
+        SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit. 100 % correspond à l'éclairage de nuit de Mapbox", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 50)
+        SToggle(prefs, "Clair de lune la nuit", PreferenceKeys.MOONLIT, com.headunit.launcher.DeviceClass.strong(), "Comme au crépuscule, mais avec la lune : une lumière bleue rasante aux ombres longues et douces, à la place de l'éclairage de nuit plat de Mapbox. Le ciel nocturne et vos couleurs restent")
+        if (prefs.b(PreferenceKeys.MOONLIT, com.headunit.launcher.DeviceClass.strong()))
             SPercent("Intensité de la lune", "Force avec laquelle la lune éclaire les murs et projette des ombres", prefs, PreferenceKeys.MOON_STR, 0, 200, 100)
-        SToggle(prefs, "Ombres", PreferenceKeys.SHADOWS, true, "Les bâtiments et arbres projettent des ombres. Désactivé allège aussi le travail d'un autoradio lent")
-        SToggle(prefs, "Soleil à sa vraie place", PreferenceKeys.SUN_REAL, false, "La lumière et les ombres viennent de la position réelle du soleil, et la nuit de la lune")
+        SToggle(prefs, "Ombres", PreferenceKeys.SHADOWS, com.headunit.launcher.DeviceClass.strong(), "Les bâtiments et arbres projettent des ombres. Désactivé allège aussi le travail d'un autoradio lent")
+        SToggle(prefs, "Soleil à sa vraie place", PreferenceKeys.SUN_REAL, com.headunit.launcher.DeviceClass.strong(), "La lumière et les ombres viennent de la position réelle du soleil, et la nuit de la lune")
         // (Overcast light is in Settings > Weather, with everything else the weather changes)
     }
     SGroup("Boutons de la carte", footer = "Les options de la carte sont toujours là. Vue d'ensemble montre tout l'itinéraire quelques secondes, puis revient à vous suivre") {
@@ -435,8 +439,8 @@ private fun LightSection(prefs: Prefs) {
     }
     SGroup("Carte de direction") {
         SChoice("Couleur de la carte de direction", listOf("green" to "Vert", "black" to "Noir", "grey" to "Gris foncé", "navy" to "Bleu marine", "purple" to "Violet", "signs" to "Comme les panneaux"),
-            prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "green"),
-            if (prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "green") == "signs") "La carte prend la couleur des panneaux là où vous roulez : bleu sur autoroute en France, la couleur habituelle ailleurs"
+            prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs"),
+            if (prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs") == "signs") "La carte prend la couleur des panneaux là où vous roulez : bleu sur autoroute en France, la couleur habituelle ailleurs"
             else "La couleur derrière la prochaine direction. Le texte reste blanc", wrap = true) { prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it) }
     }
     SGroup("3D") {
@@ -460,12 +464,12 @@ private fun LightSection(prefs: Prefs) {
 /** Everything the weather changes, in one place: live weather and what it shows on the map, the light, advice, forecasts, radar. */
 @Composable
 private fun WeatherSection(prefs: Prefs) {
-    val live = prefs.b(PreferenceKeys.RAIN_EFFECTS, false)
+    val live = prefs.b(PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong())
     val metKey = prefs.s(PreferenceKeys.METOFFICE_KEY, "").isNotBlank()
     SGroup("Météo en direct", footer = if (metKey) "Source : Met Office (clé dans Clés et comptes), Open-Meteo en cas d'échec."
         else "Source : Open-Meteo. Au Royaume-Uni, une clé Met Office gratuite (Clés et comptes) est souvent plus précise.") {
         // (the key is still "rainfx": switching it on is what fetches the weather where you are, every 10 minutes)
-        SToggle(prefs, "Météo en direct", PreferenceKeys.RAIN_EFFECTS, false, "Vérifie la météo là où vous êtes toutes les 10 minutes, pour tout ce qui suit")
+        SToggle(prefs, "Météo en direct", PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong(), "Vérifie la météo là où vous êtes toutes les 10 minutes, pour tout ce qui suit")
         if (live) {
             SToggle(prefs, "Pluie sur la carte", PreferenceKeys.WX_RAIN, true, "De la pluie qui tombe sur la carte, plus forte lors d'une averse ou d'un orage")
             SToggle(prefs, "Neige sur la carte", PreferenceKeys.WX_SNOW, true, "De la neige qui tombe sur la carte")
@@ -527,9 +531,9 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
     }
     SGroup("Mobilier urbain 3D") {
         SToggle(prefs, "Lampadaires, feux et radars en 3D", "furniture3d", true, "Modèles 3D grandeur nature avec lampes et feux allumés (3D complète). Désactivé : badges et blocs simplifiés")
-        SToggle(prefs, "Lampadaires", "lamps", true, if (prefs.b(PreferenceKeys.LAMPS, true)) "Actuellement : " + engine.map.lampInfo() else null)
-        if (prefs.b(PreferenceKeys.LAMPS, true)) SToggle(prefs, "Lampadaires sur Android Auto", PreferenceKeys.CAR_LAMPS, true, "Aussi sur l'écran de la voiture (au prochain branchement, ou tout de suite depuis les réglages de la voiture)")
-        if (prefs.b(PreferenceKeys.LAMPS, true)) SSlider("Espacement des lampadaires", prefs.s(PreferenceKeys.LAMPGAP, "40").toFloatOrNull() ?: 40f, 15f..120f, " m", reset = 40f) { prefs.put(PreferenceKeys.LAMPGAP, it.toString()) }
+        SToggle(prefs, "Lampadaires", "lamps", com.headunit.launcher.DeviceClass.strong(), if (prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong())) "Actuellement : " + engine.map.lampInfo() else null)
+        if (prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong())) SToggle(prefs, "Lampadaires sur Android Auto", PreferenceKeys.CAR_LAMPS, true, "Aussi sur l'écran de la voiture (au prochain branchement, ou tout de suite depuis les réglages de la voiture)")
+        if (prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong())) SSlider("Espacement des lampadaires", prefs.s(PreferenceKeys.LAMPGAP, "40").toFloatOrNull() ?: 40f, 15f..120f, " m", reset = 40f) { prefs.put(PreferenceKeys.LAMPGAP, it.toString()) }
     }
 }
 
@@ -538,7 +542,7 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
 @Composable
 private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
     SGroup("Votre flèche", footer = "Vrai modèle 3D : dessiné dans la carte elle-même, éclairé et ombré comme les bâtiments (3D complète uniquement ; sinon l'image de la même forme est utilisée). La flèche 3D et la voiture sont des images de formes 3D. La flèche plate est la plus légère sur un appareil lent.") {
-        val loc = prefs.s(PreferenceKeys.LOCATOR, "arrow")
+        val loc = prefs.locatorStyle()
         val ctx = LocalContext.current
         val hasPic = prefs.s(PreferenceKeys.LOCATOR_IMAGE, "").isNotBlank() && java.io.File(ctx.filesDir, "locator.png").exists()
         val pickPic = rememberLocatorImagePicker { ok ->
@@ -823,6 +827,16 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, "Barre d'itinéraire sur la carte de trajet", "routebar", true, "Trafic, radars, aires et étapes, avec votre progression")
         SToggle(prefs, "Carte de la prochaine aire", "servicescard", true)
         SToggle(prefs, "Radar des dangers", "hazardradar", false, (if (mi) "Les 2 prochains miles" else "Les 3 prochains km") + " : virages, passages, écoles, ralentisseurs, radars et contrôles")
+    }
+    // (the upright screen: a phone held upright, a tablet, a foldable opened out)
+    SGroup("Sur un écran vertical", footer = "Le volet de trajet reste fin pour dégager la carte : tirez-le vers le haut pour le reste. Ces réglages en gardent des parties toujours visibles.") {
+        SToggle(prefs, "Barre d'itinéraire en grand", PreferenceKeys.SHEET_BAR_FULL, false)
+        SToggle(prefs, "Toujours afficher le prochain arrêt", PreferenceKeys.SHEET_NEXT_STOP, false)
+        SToggle(prefs, "Toujours afficher les aires et la météo", PreferenceKeys.SHEET_CHIPS, false)
+        SToggle(prefs, "Toujours afficher le coût du carburant", PreferenceKeys.SHEET_FUEL, false)
+        SToggle(prefs, "Boutons de la carte à portée de main", PreferenceKeys.RAIL_REACH, false, "En bas à droite, au-dessus de la vitesse. Désactivé : en haut. Sur un écran court, les moins utilisés passent sous un bouton Plus")
+        SToggle(prefs, "Afficher toutes les informations", PreferenceKeys.SHEET_ALL_NOTICES, false, "Sur le volet d'accueil replié : trajet prévu, voiture garée, heure de départ, météo et carburant, cartes hors ligne et mises à jour, au lieu des deux plus importantes et d'une ligne avec le nombre restant")
+        SToggle(prefs, "Barre de recherche en bas", PreferenceKeys.SEARCH_BOTTOM, false, "Juste au-dessus du volet d'accueil, à portée de main, les résultats au-dessus et le clavier en dessous. Désactivé : en haut")
     }
     SGroup("Arrivée") {
         SToggle(prefs, "Moment d'arrivée", "arrivalfx", true, "La caméra plonge vers votre destination et montre le parking le plus proche")
@@ -1151,6 +1165,18 @@ private fun TripsGroup(engine: NavEngine) {
     val fmt = com.headunit.launcher.Clock.format("EEE d MMM, ")
     val k = if (engine.imperial) 2.23694 else 3.6
     val unit = if (engine.imperial) "mph" else "km/h"
+    // the road of each of the last 8 trips is kept: 1 = can be saved as one of your routes, 2 = has been (#468)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
+    var roads by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
+    var naming by remember { mutableStateOf<Pair<Trip, String>?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(shown, refresh) {
+        roads = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.headunit.launcher.TripRoutes.state(ctx, shown.take(com.headunit.launcher.TripRoutes.KEEP).map { it.start }) }
+    }
+    naming?.let { (t, suggested) ->
+        SaveMyRouteDialog(suggested, onSave = { n -> naming = null; engine.saveTripRoute(t, n) { refresh++ } }, onClose = { naming = null })
+    }
     SGroup("Journal des trajets") {
         if (shown.isEmpty()) SNote("Aucun trajet pour l'instant. Chaque trajet est enregistré ici quand vous vous garez.")
         else SItem("${shown.size} trajets", Geo.fmtDist(shown.sumOf { it.dist }, engine.imperial) + " au total") { SButton("Effacer", danger = true) { engine.trips.clear(); shown = emptyList() } }
@@ -1160,6 +1186,10 @@ private fun TripsGroup(engine: NavEngine) {
                 fmt.format(java.util.Date(t.start)) + (if (t.to.isNotBlank()) " → ${t.to}" else ""),
                 "${Geo.fmtDur(mins * 60.0)} · en mouvement ${Geo.fmtDur(t.moving.toDouble())} · max ${Math.round(t.maxSpeed * k)} $unit",
             ) { Text(Geo.fmtDist(t.dist, engine.imperial), color = LocalVw.current.text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            when (roads[t.start]) {
+                1 -> Row(Modifier.padding(bottom = 6.dp)) { SButton("Enregistrer comme mon itinéraire", primary = true) { uiScope.launch { naming = t to engine.tripRouteName(t) } } }
+                2 -> Text("Enregistré" + " ✓", color = LocalVw.current.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+            }
         }
     }
 }
@@ -1170,12 +1200,12 @@ private fun TripsGroup(engine: NavEngine) {
 @Composable
 private fun DefaultZoomRow(prefs: Prefs) {
     val c = LocalVw.current
-    val saved = (prefs.s(PreferenceKeys.DEFAULT_ZOOM, "0").toFloatOrNull() ?: 0f).coerceIn(-2f, 2f)
+    val saved = (prefs.s(PreferenceKeys.DEFAULT_ZOOM, "-1").toFloatOrNull() ?: -1f).coerceIn(-2f, 2f)
     var v by remember(saved) { mutableStateOf(saved) }
     fun save(x: Float) = prefs.put(PreferenceKeys.DEFAULT_ZOOM, String.format(java.util.Locale.US, "%.2f", x))
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        SItem("Zoom par défaut", "Hors itinéraire. Le zoom auto recule toujours à vitesse élevée et se rapproche aux carrefours, autour de votre réglage. Ou zoomez avec + et − sur la carte et touchez « En faire mon zoom par défaut »") {
-            if (kotlin.math.abs(v) > 0.01f) SButton("Réinitialiser") { v = 0f; save(0f) }
+        SItem("Zoom par défaut", "Hors itinéraire. Le zoom auto recule toujours avec la vitesse et se rapproche aux intersections, autour de votre réglage. Ou zoomez avec + et − sur la carte et touchez « Définir par défaut »") {
+            if (kotlin.math.abs(v + 1f) > 0.01f) SButton("Réinitialiser") { v = -1f; save(-1f) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Plus loin", color = c.sub, fontSize = 13.sp)
@@ -1549,21 +1579,27 @@ private fun AndroidAutoSection(prefs: Prefs) {
             when (prefs.s(PreferenceKeys.CARTHEME, "sun")) { "sun" -> "Passe en mode nuit au coucher du soleil et en mode jour à son lever, là où vous êtes"; "car" -> "Suit le réglage de la voiture (ses phares ou son propre mode)"; "phone" -> "Clair ou sombre comme le téléphone"; else -> null }) { prefs.put(PreferenceKeys.CARTHEME, it) }
     }
     SGroup("Tailles sur l'écran de la voiture") {
+        // quick choices for the Overall size below (it shows none of them highlighted when set to something in between)
+        SChoice("Taille de l'écran de la voiture", listOf("80" to "Compacte", "100" to "Normale", "135" to "Grande", "175" to "Très grande"), prefs.i(PreferenceKeys.CARSCALE, 100).toString(),
+            "Choix rapides de la taille générale ; le curseur en dessous règle n'importe quelle taille") { prefs.put(PreferenceKeys.CARSCALE, it.toInt()) }
         SSlider("Taille générale sur l'écran de la voiture", prefs.i(PreferenceKeys.CARSCALE, 100).toFloat(), 40f..300f, "%", sub = "Échelle de base pour tout l'affichage" + (prefs.i(PreferenceKeys.CARSCALE_MAX, 0).takeIf { it in 100..299 }?.let { " · " + "Jusqu'à $it% tient sur l'écran de cette voiture" } ?: ""), steps = 25, reset = 100f) { prefs.put(PreferenceKeys.CARSCALE, it) }
         SSlider("Taille du compteur et du panneau de limitation", prefs.i(PreferenceKeys.CAR_SPEED_SIZE, 100).toFloat(), 40f..180f, "%", sub = "Rétrécit automatiquement si la zone d'écran disponible est trop petite", reset = 100f) { prefs.put(PreferenceKeys.CAR_SPEED_SIZE, it) }
         SSlider("Taille du panneau de limitation", prefs.i(PreferenceKeys.CAR_LIMIT_SIZE, 100).toFloat(), 80f..170f, "%", sub = "Le panneau à côté du compteur, la limitation suivante et le bandeau de limitation", reset = 100f) { prefs.put(PreferenceKeys.CAR_LIMIT_SIZE, it) }
         var carAdvanced by rememberSaveable { mutableStateOf(false) }
         SItem("Tailles avancées pour l'écran de la voiture", "Réglez finement chaque élément") {
-            SButton(if (carAdvanced) "Masquer" else "Afficher") { carAdvanced = !carAdvanced }
+            // (in the app's colour with the number it opens: plain grey it looked like a label and was missed, by email)
+            SButton(if (carAdvanced) "Masquer" else "9 réglages de plus", primary = !carAdvanced, icon = androidx.compose.material.icons.Icons.Rounded.Tune) { carAdvanced = !carAdvanced }
         }
         if (carAdvanced) {
             SSlider("Taille des cartes", prefs.i(PreferenceKeys.CAR_CARD_SIZE, 100).toFloat(), 70f..150f, "%", sub = "Cartes de direction, de trajet et d'itinéraire", steps = 16, reset = 100f) { prefs.put(PreferenceKeys.CAR_CARD_SIZE, it) }
-            SSlider("Taille de la flèche de direction", prefs.i(PreferenceKeys.CAR_TURN_ARROW, 100).toFloat(), 80f..200f, "%", sub = "La flèche de la carte de direction, seule", steps = 11, reset = 100f) { prefs.put(PreferenceKeys.CAR_TURN_ARROW, it) }
-            SSlider("Largeur de la carte de direction", prefs.i(PreferenceKeys.CAR_TURN_WIDTH, 100).toFloat(), 60f..130f, "%", sub = "Jusqu'où la carte de direction s'étend sur la carte", steps = 13, reset = 100f) { prefs.put(PreferenceKeys.CAR_TURN_WIDTH, it) }
-            SSlider("Hauteur de la carte de direction", prefs.i(PreferenceKeys.CAR_TURN_HEIGHT, 100).toFloat(), 70f..130f, "%", sub = "L'espace au-dessus et au-dessous du texte", steps = 11, reset = 100f) { prefs.put(PreferenceKeys.CAR_TURN_HEIGHT, it) }
-            SSlider("Taille des boutons", prefs.i(PreferenceKeys.CAR_BUTTON_SIZE, 100).toFloat(), 70f..150f, "%", sub = "Commandes rondes et boutons tactiles", steps = 16, reset = 100f) { prefs.put(PreferenceKeys.CAR_BUTTON_SIZE, it) }
+            SSlider("Taille de la flèche de direction", prefs.i(PreferenceKeys.CAR_TURN_ARROW, 100).toFloat(), 80f..200f, "%", sub = "La flèche de la carte de direction, seule", steps = 11, reset = 100f) { prefs.put(PreferenceKeys.CAR_TURN_ARROW, it); pinTurnCard(prefs) }
+            SSlider("Largeur de la carte de direction", prefs.i(PreferenceKeys.CAR_TURN_WIDTH, 100).toFloat(), 60f..130f, "%", sub = "Jusqu'où la carte de direction s'étend sur la carte", steps = 13, reset = 100f) { prefs.put(PreferenceKeys.CAR_TURN_WIDTH, it); pinTurnCard(prefs) }
+            SSlider("Hauteur de la carte de direction", prefs.i(PreferenceKeys.CAR_TURN_HEIGHT, 100).toFloat(), 70f..130f, "%", sub = "L'espace au-dessus et au-dessous du texte", steps = 11, reset = 100f) { prefs.put(PreferenceKeys.CAR_TURN_HEIGHT, it); pinTurnCard(prefs) }
+            Text("Une fois les tailles de la carte de direction réglées ici, la taille générale ne la change plus. Remettez-les à 100 % pour qu'elle suive de nouveau la taille générale",
+                color = LocalVw.current.sub, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp))
+            SSlider("Taille des boutons", prefs.i(PreferenceKeys.CAR_BUTTON_SIZE, 100).toFloat(), 70f..150f, "%", sub = "Commandes rondes et boutons", steps = 16, reset = 100f) { prefs.put(PreferenceKeys.CAR_BUTTON_SIZE, it) }
             SSlider("Hauteur de la barre", prefs.i(PreferenceKeys.CAR_BAR_HEIGHT, 100).toFloat(), 70f..100f, "%", sub = "La barre de recherche en haut, plus fine pour laisser plus de carte", steps = 5, reset = 100f) { prefs.put(PreferenceKeys.CAR_BAR_HEIGHT, it) }
-            SSlider("Taille du texte", prefs.i(PreferenceKeys.CAR_TEXT_SIZE, 100).toFloat(), 70f..150f, "%", sub = "Indépendant de la taille des cartes et des boutons", steps = 16, reset = 100f) { prefs.put(PreferenceKeys.CAR_TEXT_SIZE, it) }
+            SSlider("Taille du texte", prefs.i(PreferenceKeys.CAR_TEXT_SIZE, 100).toFloat(), 70f..200f, "%", sub = "Indépendant de la taille des cartes et boutons", steps = 25, reset = 100f) { prefs.put(PreferenceKeys.CAR_TEXT_SIZE, it) }
             SSlider("Taille de la flèche de navigation", prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).toFloat(), 30f..180f, "%", reset = 100f) { prefs.put(PreferenceKeys.CAR_ARROW_SIZE, it) }
             SSlider("Taille du nom de rue", prefs.i(PreferenceKeys.CAR_ROAD_NAME_SIZE, 100).toFloat(), 70f..200f, "%", sub = "Le nom de la route où vous êtes, sous votre flèche", steps = 12, reset = 100f) { prefs.put(PreferenceKeys.CAR_ROAD_NAME_SIZE, it) }
         }
@@ -2188,4 +2224,14 @@ private fun PlayBanner(c: Vw, onClick: () -> Unit) {
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = blue, modifier = Modifier.size(20.dp))
     }
+}
+
+/**
+ * Android Auto: the turn card keeps the size it was given with its own sliders (width, height, arrow): the Overall size at that
+ * moment is kept, and the card is drawn at that whatever Overall size becomes later. All three back at 100% and it follows
+ * Overall size again (changing Overall size undid the turn card's own sizes each time, by email).
+ */
+internal fun pinTurnCard(prefs: Prefs) {
+    val plain = listOf(PreferenceKeys.CAR_TURN_ARROW, PreferenceKeys.CAR_TURN_WIDTH, PreferenceKeys.CAR_TURN_HEIGHT).all { prefs.i(it, 100) == 100 }
+    prefs.put(PreferenceKeys.CAR_TURN_AT_SCALE, if (plain) 0 else prefs.i(PreferenceKeys.CARSCALE, 100).coerceIn(40, 300))
 }

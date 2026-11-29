@@ -12,6 +12,14 @@ private val githubHidden = setOf("Bloquer la saisie en conduite")
 private val playHidden = setOf("Absente d'Android Auto ?", "Version", "Rechercher des mises à jour", "Chercher les mises à jour automatiquement")
 
 private val allSettingsIndex = listOf(
+    SettingRef("Barre d'itinéraire en grand", "La barre d'itinéraire du volet de trajet à pleine hauteur, pas la version fine", "Sur un écran vertical", 6),
+    SettingRef("Toujours afficher le prochain arrêt", "Sur le volet de trajet, sans le tirer vers le haut", "Sur un écran vertical", 6),
+    SettingRef("Toujours afficher les aires et la météo", "Sur le volet de trajet, sans le tirer vers le haut", "Sur un écran vertical", 6),
+    SettingRef("Toujours afficher le coût du carburant", "Sur le volet de trajet, sans le tirer vers le haut", "Sur un écran vertical", 6),
+    SettingRef("Afficher toutes les informations", "Sur le volet d'accueil replié, au lieu des deux plus importantes et du nombre restant", "Sur un écran vertical", 6),
+    SettingRef("Barre de recherche en bas", "Juste au-dessus du volet d'accueil, à portée de main, avec les résultats au-dessus", "Sur un écran vertical", 6),
+    SettingRef("Boutons de la carte à portée de main", "Sur un écran vertical : en bas à droite, au-dessus de la vitesse", "Sur un écran vertical", 6),
+    SettingRef("Taille de l'écran de la voiture", "Compacte, Normale, Grande ou Très grande : choix rapides de la taille générale", "Tailles sur l'écran de la voiture", 14),
     SettingRef("Signalements encore actifs", "Nombre de signalements encore affichés", "Vos signalements", 7),
     SettingRef("Notification « Voiture garée »", "Avec un bouton À pied, quand Android Auto se déconnecte", "Arrivée", 6),
     SettingRef("Source des limitations", "MG4Dash OpenStreetMap TomTom Mapbox", "Vitesse", 7),

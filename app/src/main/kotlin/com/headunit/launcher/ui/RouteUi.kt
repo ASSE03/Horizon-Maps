@@ -313,7 +313,8 @@ fun ServicesCard(engine: NavEngine, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().panel(6.dp, shape, c.surface).padding(horizontal = 14.dp, vertical = 8.dp)) {
         // only the next services (the one after it is shown once you've passed this one)
         list.take(1).forEachIndexed { i, s ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (tap: they become a stop on the way)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).tapOn(engine, "svc-add") { engine.addServiceStop(s) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(26.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF4C8DFF)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.LocalCafe, null, tint = Color.White, modifier = Modifier.size(16.dp))
                 }
@@ -322,6 +323,7 @@ fun ServicesCard(engine: NavEngine, modifier: Modifier = Modifier) {
                     if (s.fuel.isNotBlank()) Text(s.fuel, color = c.sub, fontSize = 11.sp)
                 }
                 Text(Geo.fmtDist(s.dist, engine.imperial), color = c.text, fontSize = if (i == 0) 15.sp else 13.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.Add, "Ajouter un arrêt", tint = c.accent, modifier = Modifier.padding(start = 8.dp).size(20.dp))
             }
         }
     }
@@ -985,8 +987,9 @@ fun AddPlaceDialog(engine: NavEngine, preset: Place?, slot: String? = null, onCl
                 }
                 if (preset == null) Text("Changer", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { picked = null; q = "" })
             } else {
-                // Home or Work: one tap to use where you are now (GitHub #263), looked up as the dialog opens so the address shows
-                if (slot != null && preset == null) {
+                // Home or Work, and now any place you add: one tap to use where you are now (GitHub #263, #477), looked up as the
+                // dialog opens so the address shows
+                if (preset == null) {
                     val fixNow = engine.fix
                     var hereNow by remember { mutableStateOf<Place?>(null) }
                     LaunchedEffect(fixNow != null) { if (fixNow != null && hereNow == null) hereNow = try { engine.placeHereNow() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } }
@@ -1001,6 +1004,7 @@ fun AddPlaceDialog(engine: NavEngine, preset: Place?, slot: String? = null, onCl
                         .clickable(enabled = fixNow != null) {
                             val f = engine.fix ?: return@clickable
                             picked = hereNow?.takeIf { Geo.dist(it.pos, f.pos) < 100.0 } ?: Place("Votre position", "", f.pos)
+                            if (slot == null && label.isBlank()) label = picked?.name.orEmpty().take(24)
                         }.padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(36.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.MyLocation, null, tint = c.accent, modifier = Modifier.size(20.dp))

@@ -72,7 +72,8 @@ class AvgOnRoute(val def: AvgDef, val start: Double, val end: Double)
 class AvgInfo(val avgMs: Double, val limitMs: Double?, val leftM: Double, val over: Boolean, val ahead: Boolean, val toStartM: Double, val safeMs: Double? = null, val lenM: Double = 0.0)
 
 /** Next motorway services ahead. */
-class ServiceAhead(val name: String, val dist: Double, val fuel: String)
+/** [pos] and [off] (how far along the route it is) are for adding it as a stop when its card is tapped. */
+class ServiceAhead(val name: String, val dist: Double, val fuel: String, val pos: LL = LL(0.0, 0.0), val off: Double = 0.0)
 
 /** A marker on the route bar: what it is and how far along the route. */
 class BarEvent(val off: Double, val kind: String)
@@ -94,6 +95,57 @@ object RouteExtras {
         }
         if (out.size == 1) out += r.pts.last()
         return out
+    }
+
+    /**
+     * The route from [from] to [to] metres as a line that keeps to the road within about [tol] metres: points only where the road bends
+     * (a straight road needs two, a winding one many), at most [maxPts] (the tolerance is loosened until it fits). For searches that
+     * look a few metres either side of the route: [line]'s point every 250 m cut the corners of a winding town road by more than the
+     * 10 m that zebra crossings, speed bumps and stop signs were looked for within, so on some roads they were missed and on others
+     * not (karthikeyansr-lgtm, #481).
+     */
+    fun lineTight(r: Route, from: Double, to: Double, tol: Double, maxPts: Int): List<LL> {
+        val a = max(0.0, from); val b = min(r.len, to)
+        if (r.pts.size < 2 || b <= a) return emptyList()
+        val pts = ArrayList<LL>()
+        for (i in r.pts.indices) {
+            val c = r.cum[i]
+            if (c < a) { if (i + 1 < r.pts.size && r.cum[i + 1] >= a) pts += r.pts[i]; continue }
+            pts += r.pts[i]
+            if (c > b) break
+        }
+        if (pts.size < 2) return line(r, from, to, 250.0, maxPts)
+        var t = tol
+        repeat(6) {
+            val s = simplify(pts, t)
+            if (s.size <= maxPts) return s
+            t *= 2.0
+        }
+        return line(r, from, to, 250.0, maxPts)
+    }
+
+    /** Douglas–Peucker: the points of [pts] needed to keep within [tol] metres of it (flat metres round the first point). */
+    private fun simplify(pts: List<LL>, tol: Double): List<LL> {
+        val n = pts.size
+        if (n < 3) return pts
+        val lat0 = pts[0].lat
+        val kx = cos(Math.toRadians(lat0)) * 111320.0; val ky = 110574.0
+        val xs = DoubleArray(n) { (pts[it].lon - pts[0].lon) * kx }; val ys = DoubleArray(n) { (pts[it].lat - lat0) * ky }
+        val keep = BooleanArray(n); keep[0] = true; keep[n - 1] = true
+        val stack = ArrayDeque<Pair<Int, Int>>(); stack.addLast(0 to n - 1)
+        while (stack.isNotEmpty()) {
+            val (s, e) = stack.removeLast()
+            if (e - s < 2) continue
+            val dx = xs[e] - xs[s]; val dy = ys[e] - ys[s]; val len2 = dx * dx + dy * dy
+            var worst = -1.0; var wi = -1
+            for (i in s + 1 until e) {
+                val px = xs[i] - xs[s]; val py = ys[i] - ys[s]
+                val d = if (len2 < 1e-9) Math.hypot(px, py) else Math.abs(px * dy - py * dx) / Math.sqrt(len2)
+                if (d > worst) { worst = d; wi = i }
+            }
+            if (worst > tol && wi > 0) { keep[wi] = true; stack.addLast(s to wi); stack.addLast(wi to e) }
+        }
+        return pts.filterIndexed { i, _ -> keep[i] }
     }
 
     /** Distance along the route of the closest point to [p], and how far [p] is from the route. Null when it is further than [maxOff]. */
@@ -182,9 +234,11 @@ object RouteExtras {
      */
     /**
      * A zebra crossing (the one with Belisha beacons): mapped as one in any of OpenStreetMap's ways (crossing=zebra, the markings,
-     * or the older crossing_ref=zebra), and in Britain any marked crossing with no signals, which by law is a zebra: a crossing
+     * or the older crossing_ref=zebra), and in Britain and Ireland any marked crossing with no signals, which by law is a zebra: a crossing
      * with its stripes drawn but no beacons at it was one of those (karthikeyansr-lgtm, #427).
      */
+    /** Britain and Ireland, where every zebra crossing has Belisha beacons by law. */
+    private val BEACON_LANDS = setOf("GB", "IE")
     private fun isZebra(t: JSONObject, uk: Boolean): Boolean {
         val cr = t.optString("crossing").lowercase()
         return cr == "zebra" || t.optString("crossing:markings").lowercase().contains("zebra") || t.optString("crossing_ref").lowercase() == "zebra" ||
@@ -208,7 +262,7 @@ object RouteExtras {
             val t = e.optJSONObject("tags") ?: continue
             val id = e.optLong("id")
             pos[id] = LL(e.getDouble("lat"), e.getDouble("lon"))
-            zebra[id] = isZebra(t, Overpass.countryAt(pos[id]!!) == "GB")
+            zebra[id] = isZebra(t, Overpass.countryAt(pos[id]!!) in BEACON_LANDS)
         }
         val out = LinkedHashMap<Long, Triple<LL, Double, Boolean>>()
         for (w in ways) {
@@ -235,10 +289,10 @@ object RouteExtras {
         val bbox = String.format(java.util.Locale.US, "%.5f,%.5f,%.5f,%.5f", minLat - 0.01, minLon - 0.015, maxLat + 0.01, maxLon + 0.015)
         val pl = poly(line)
         val q = "[out:json][timeout:30];" +
-            "(node(around:14,$pl)[\"traffic_calming\"~\"^(bump|hump|table|cushion)$\"];" +
+            "(node(around:18,$pl)[\"traffic_calming\"~\"^(bump|hump|table|cushion)$\"];" +
             "node(around:90,$pl)[\"amenity\"=\"school\"];way(around:90,$pl)[\"amenity\"=\"school\"];)->.a;.a out center tags 300;" +
-            "(node(around:10,$pl)[\"highway\"=\"crossing\"][\"crossing\"~\"^(zebra|marked|traffic_signals|uncontrolled|pelican|toucan|puffin|pegasus)$\"];node(around:10,$pl)[\"highway\"=\"crossing\"][\"crossing:markings\"=\"zebra\"];node(around:10,$pl)[\"highway\"=\"crossing\"][\"crossing_ref\"=\"zebra\"];)->.c;.c out body 400;" +
-            "node(around:12,$pl)[\"highway\"~\"^(stop|give_way)$\"]->.s;.s out body 300;way(bn.s)[\"highway\"]->.sw;.sw out body geom 600;" +
+            "(node(around:15,$pl)[\"highway\"=\"crossing\"][\"crossing\"~\"^(zebra|marked|traffic_signals|uncontrolled|pelican|toucan|puffin|pegasus)$\"];node(around:15,$pl)[\"highway\"=\"crossing\"][\"crossing:markings\"=\"zebra\"];node(around:15,$pl)[\"highway\"=\"crossing\"][\"crossing_ref\"=\"zebra\"];)->.c;.c out body 400;" +
+            "node(around:15,$pl)[\"highway\"~\"^(stop|give_way)$\"]->.s;.s out body 300;way(bn.s)[\"highway\"]->.sw;.sw out body geom 600;" +
             "(node(around:12,$pl)[\"railway\"=\"level_crossing\"];node(around:12,$pl)[\"ford\"=\"yes\"];way(around:12,$pl)[\"ford\"=\"yes\"];)->.f;.f out center tags 200;"
         // (average speed checks are no longer part of this big request: they have their own, see avgZones, so a slow or failed
         // search for bumps and schools can't take them down with it, GitHub #135)
@@ -264,7 +318,7 @@ object RouteExtras {
                     else if (t.optString("ford") == "yes") pois += RoutePoi("ford", "Ford", pos)
                     else if (t.optString("highway") == "crossing") {
                         val markings = t.optString("crossing:markings")
-                        val crossing = if (isZebra(t, Overpass.countryAt(pos) == "GB")) "zebra" else t.optString("crossing").ifBlank { markings }
+                        val crossing = if (isZebra(t, Overpass.countryAt(pos) in BEACON_LANDS)) "zebra" else t.optString("crossing").ifBlank { markings }
                         pois += RoutePoi("crossing", crossing, pos)
                     }
                     else if (t.has("traffic_calming")) pois += RoutePoi("bump", t.optString("traffic_calming"), pos)

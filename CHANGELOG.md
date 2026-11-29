@@ -4,9 +4,128 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+## 1.0.1100 — 29 Nov 2026
+
+### Fixed
+- A phone that runs hot stops starting with the heavy drawing: if the phone reaches "severe" heat once, or "moderate" on three different days, the app counts it as a weaker device from the next start, so Moonlight at night, Sun in its real place, rain and snow, shadows and the other extras stop starting on. Anything you have set yourself is kept (thanks to Dotancom, #489)
+- Roundabout picture in the "Then at the roundabout…" line pointed the wrong way: the small picture for a roundabout coming straight after a turn was drawn from the general left/right/ahead of the manoeuvre. It now points where that exit really leaves the roundabout, as the big arrow does
+- Update said "Verification failed": when a new version has only just been published, GitHub can briefly hold the new app file next to the old checksum (or the other way round), so the downloaded file failed its check. The app now asks again for the matching checksum, and tries the download once more a little later, before giving up
+
+## 1.0.1096 — 29 Nov 2026
+
+### Improved
+- Voice assistant destinations wait for a tap: when Gemini or Google Assistant sends a destination ("navigate to …"), the route choice no longer counts down and starts the first route by itself, so you can look at the other routes first; it shows Tap to start. Destinations you pick yourself still use the countdown in Settings (Berk, by email)
+
+## 1.0.1094 — 29 Nov 2026
+
+### Fixed
+- Polish, sharp bend warning: it now says "Zwolnij do 40 km/h" (slow down to 40 km/h) instead of "Pokonaj go z prędkością 40 km/h" (thanks to desko1973, #491)
+
+## 1.0.1092 — 29 Nov 2026
+
+### Improved
+- Walk mode on the phone: when you drive to a car park near your destination, the arrival card has Walk to <destination>, and the Your car card's Walk back now walks you back to where you parked. Both stay in the app: a walking route with a line on the map, the next turn and how far it is, the minutes and distance left, and an End button; the map moves in closer, and it finishes by itself with "You've reached ..." when you get there (with Walk back from the destination). Walking routes come from your Mapbox token or TomTom key; with neither, or no signal, walking directions open in another maps app
+- Next services card: tap it to add the services as a stop on your way (it goes in its place among your other stops, and a small + shows it can be tapped)
+
+### Fixed
+- Arrow off the road on Android Auto after the last update: the phone's own GPS now stands in for a slow car feed only when the car sends a position less often than every 3.5 seconds, the phone's fix is a good one (within 25 m), and it agrees with where the car says it is; otherwise the car's position is used, as before (thanks to Dotancom, #489)
+- Screen freezes on Android Auto: the turn notification is now posted on a thread of its own, so a slow phone no longer freezes the car screen while the system catches up (thanks to Dotancom, #489)
+- Car parks shown only as "Car park": when OpenStreetMap has no name for some of the car parks near your destination, TomTom's or Mapbox's list is asked too, and the named ones come first (thanks to Dotancom, #490)
+- Arrive on your side of the road only where it matters: on a quiet street (a residential road, signed under about 40 mph and with no route number) the route no longer goes up the road to turn round just to put your destination on the kerb side. It is planned plainly to the door, and if you are level with the destination while the route still goes on past it, it is planned again once from there. Main roads, motorways and dual carriageways keep arriving on your side, as before
+- Walk back to your car opened as a drive: on some phones Horizon Nav itself answered the walking request and started driving there. Now it walks you there itself, or opens another maps app and never Horizon Nav
+
+## 1.0.1088 — 29 Nov 2026
+
+### Improved
+- New starting settings: Night brightness starts at 50%, the turn card colour is Match road signs, and the default zoom starts 4 steps further out (Settings › Map style › Default zoom). The heavier drawing now starts to suit the device: on a stronger one (about 4 GB of memory and six or more processor cores) Moonlight at night, Sun in its real place, rain and snow on the map and the real 3D model arrow start on; on a weaker one shadows, street lamps, 3D street furniture, building facades, 3D landmarks and 3D trees start off, the map starts in Lite detail and the arrow is the 3D arrow. Anything you have already set yourself stays as it is, and Reset in Default zoom goes back to the new starting zoom
+
+## 1.0.1085 — 29 Nov 2026
+
+### Improved
+- All the map colour sets on the TomTom and OpenStreetMap maps: besides Horizon, Twilight and Custom, Settings › Map › Colours now also offers Faded, Grey, Ember, Mono Night, Forest, Arctic, High Contrast, Sepia, Neon, Pastel and Match my car there, as on Mapbox's map. Each one recolours the map's ground, water, parks, roads, buildings and names; the route, warnings and your car keep their own colours
+- Horizon colours on the TomTom and OpenStreetMap maps now match Mapbox's: at night Horizon is slate blue there too, as on Mapbox's map, where it used to be the same deep purple-blue as Twilight. The day colours are unchanged, and Twilight stays as it was on every map
+- Horizon colours are now the starting look on Mapbox's map: until you pick something else in Settings › Map › Colours, the map uses the app's own soft Horizon colours (slate blue at night) instead of Mapbox's plain ones. Mapbox's own colours are still one tap away in the same place, and anyone who has already picked a look keeps it
+
+## 1.0.1083 — 29 Nov 2026
+
+### Improved
+- Save as my route from the Trip log: each of your last 8 trips in Settings › Places & trips › Trip log now has a Save as my route button, for when you missed the one at the end of the drive or the pin wasn't where you parked. It keeps the roads you really drove, and shows Saved once it has been. The phone now keeps the road of each of those 8 trips (a small file each); trips made before this update don't have the button (thanks to d3stiny999, #468)
+- Android Auto, turn card keeps growing with Overall size: the turn card (and the trip card under it) stopped getting wider part-way up while its writing kept growing, so it got cramped even with room on the screen. It may now take up to half the screen's width at the largest sizes (thanks to magnazan, #487)
+
+### Fixed
+- Average speed check, wrong figures and a line that vanished: the average and the "safe speed" were started again part-way through a check whenever the app refreshed the route's signs and cameras, so they came out wrong for the rest of the check. On Android Auto the check's line was also dropped as the turn card grew for the next turn, just before the end camera; it now stays until the check is over, including on the arrival card and beside a lorry's limit warning, and a reroute inside a check no longer starts the average again (thanks to magnazan, #486)
+- Android Auto, arrow moving in jumps: on cars that send their own position only every few seconds, the arrow moved about once every 5 seconds once a route started. The phone's GPS is now used while the car's comes in slowly, so the arrow moves smoothly again (thanks to nazfalas, #483)
+- "Park here" missing after the app was closed: if the phone closed the app just after you stopped (some phones' cleaners do), the button to save where you parked didn't come back when you opened it again. The app now remembers you were driving (thanks to joel941703-hash, #485)
+
+## 1.0.1079 — 28 Nov 2026
+
+### Improved
+- Belisha beacons shorter and apart: both beacons of a zebra crossing are now drawn together, short, with one pole on each side of the road; drawn separately they stood on top of each other at driving zoom and looked tall (thanks to karthikeyansr-lgtm, #481)
+
+### Fixed
+- Zebra crossings, Belisha beacons, speed bumps and stop signs missing on some roads: the route was sent to the map data as a line with a point every 250 m, which on a winding town road ran well clear of the road itself, so things on the road were missed there and found elsewhere. The line now follows the road within a few metres (thanks to karthikeyansr-lgtm, #481)
+
+## 1.0.1075 — 28 Nov 2026
+
+### Improved
+- Recent places easy to see: on a phone held sideways with no route, "Recent places" and "3 more notices" are now card rows with an icon and an arrow, so they show over the map (they were blue text straight on the map and blended in)
+
+### Fixed
+- Your arrow off to the wrong side with no route on a phone held sideways: it sat towards the search bar and your places instead of slightly away from them, as the map buttons down the other edge pushed it over
+
+## 1.0.1071 — 28 Nov 2026
+
+### Improved
+- Android Auto, quick screen sizes: Settings › Android Auto has Car screen size: Compact, Standard, Large and Extra large, as quick choices for the Overall size (the slider still sets any size)
+- Android Auto, a car with an odd screen size: when a car reports a screen size that doesn't match its resolution (so its text can come out too small or too big), the phone asks once, while the car is connected, whether the text is the right size: Too small makes it a third bigger, Too big a quarter smaller, It's fine leaves it. The problem report also names the car screen's size and layout, so each new screen can be checked automatically
+- Landscape home screen on a phone held sideways (under 480 dp tall): the left column shows Home, Work and your places, then the two most important notices, a line saying how many more there are, and "Recent places ›" for the rest; tapping either opens it as before, and moving the map folds it again. On a phone the map buttons are at the bottom right with no route too. "Show every notice" keeps everything showing
+- Android Auto text size goes up to 200% (it stopped at 150%), for cars where even the largest setting left the text small (thanks to a Reddit tester)
+- Landscape, cards sized to the screen: the turn card and trip card are sized as a share of the screen's width (about 30%, never under 90% or over 125% of the old fixed size), so a wide head unit or tablet gets bigger cards and a phone held sideways gets slightly smaller ones (a head unit's are never smaller than before). The card size and width sliders still work on top
+- Landscape on a phone held sideways (a screen under 480 dp tall; 7-inch head units keep the full card): the trip card is slim, as on the upright sheet: the thinner route bar and the figures with Add stop and End, with the next stop and fuel cost only where Settings › On an upright screen says to keep them showing, and one line under the turn card unless "Always show services and weather" is on
+- Landscape on a phone, buttons within reach (with the same switch, off to start with): the map buttons are at the bottom right, with the speed beside them. Report, map options and sound stay there and the rest (and zoom) go under More. Head units and tablets keep them at the top. "Map buttons within reach" in Settings puts them back at the top
+- Upright home screen, fewer notices: with no route, the folded bottom sheet shows Home, Work and your saved places, then only the two most important notices (a planned trip, where you left the car, when to leave, the weather and fuel, the offline map, updates), with a line saying how many more there are. Pull the sheet up or tap that line for the rest. On a short screen it's just how many there are. "Show every notice" in Settings keeps them all showing, as before
+- Upright home screen, search bar at the bottom (a switch, off to start with): the search sits just above the sheet within reach of a thumb, with the results above it and the keyboard under it, and the top of the screen is all map. Settings › Trip card › On an upright screen › Search bar at the bottom
+- Upright home screen, buttons within reach (with the same switch): with no route the map buttons are at the bottom right too, so they don't move when you set off. On a short screen the compass, report and zoom go under More
+- Upright route screen on a small phone, with the buttons within reach switched on: when the buttons and the speed won't both fit down the right-hand side, the speed (and the pop-ups with it) goes to the other side instead of the buttons running over it
+- Use where I am now for any saved place: Add a place (Settings › Places, and the Save this place sheet) has the same one-tap "Use where I am now" as Set Home and Set Work, which fills in the address from where you are (thanks to yordaniel3men2-bit, #477)
+- Media bar shows the song where notification access can't be given: for music apps that announce what's playing to other apps (the phone's own music app, many local players, and Spotify with "Device broadcast status" switched on in its settings) the bar now shows the title and artist on the GitHub edition too, with no permission. It's dropped if something else starts playing, and apps that announce nothing (such as YouTube Music) still show just "Media" (thanks to SmackedRS)
+- Upright screen, a slimmer trip sheet: on a phone held upright the bottom sheet now shows just the thin route bar and the figures with Add stop and End, so more of the map shows. Pull it up for the next stop, services and weather, fuel cost and the actions (a faster route and arriving still show by themselves), and it puts the turn card to one line while it's up. Settings › Trip card › On an upright screen has switches to keep any of those showing all the time
+- Upright screen, buttons within reach (a switch, off to start with, so they stay at the side): the map buttons sit at the bottom right, above the speed, where a thumb reaches them, instead of at the top. Sound and map options stay, with the rest (and zoom) under a More button; on a short screen (under 640 dp, or a split-screen half) the turn card and trip sheet are one line each and only More is left. Settings › Trip card › On an upright screen › Map buttons within reach turns it on
+- Upright tablets and foldables: a tablet held upright, a foldable opened out or an upright head unit now gets the upright layout, with the cards kept to a comfortable width in the middle, instead of small cards in the corners of a tall screen
+- Small text: the trip sheet's small labels (the captions under the figures, the next stop, services and weather, the faster route line) are never drawn smaller than 11 sp as you see it. On a small phone they were about 9 sp
+
+### Fixed
+- Long tunnels: when the GPS goes in a tunnel, the arrow now carries on along the route for as long as the rest of the tunnel takes at your speed (kept to the tunnel's speed limit) and stops at its far end, instead of stopping after two minutes and turning on the spot while the car drove on. TomTom routes now say where their tunnels are (Mapbox's already did); where a route doesn't, it carries on for five minutes on a fast road instead of two (thanks to desko1973, #480)
+- Directions said the street names two or three times: a sign listing "Josep Street", "Josep Street" and "Jose Street" (one road, spelled differently) had every spelling read out; the same name is now said once. The call right before the junction is now just what to do ("take the second exit"), not the road names again after they were said earlier in the approach
+- A roundabout announced twice on TomTom routes: the instruction for leaving the roundabout, a few metres after the one for entering it, was read out and shown as a second roundabout ("at the roundabout, take the second exit" again after 50 m); it's now folded into the first, as Mapbox's are
+- Serbian in Latin script throughout: a number of lines added in recent updates were in Cyrillic, mixed in with the rest of the Latin text (thanks to Dzambas, #479)
+
+## 1.0.1056 — 28 Nov 2026
+
+### Improved
+- Sizes that suit every screen: the rules for how big things are and which layout a screen gets are now in one place, and checked automatically against 20-odd real car screens, phones and head units on every build, so a fix for one screen can't quietly break another. On Android Auto, the signs on the map now follow the same size as the cards (they were worked out separately and didn't always agree), and a small screen that reports a very sharp picture no longer gets cards made for a big one
+- Room for the map: when the cards beside the map would cover too much of it (a large Overall size, or a small landscape screen), they're drawn a size smaller and the services and car park cards are left off, on Android Auto and in the app. The problem report now says the car screen's size and which layout it got
+- Android Auto trip card with several buttons: with three or more buttons on it, the figures go on top and the buttons in a row underneath, so the card stays narrow and the road and the street name under your arrow stay clear
+- Android Auto turn card keeps its size: once you've set its own width, height or arrow size (Settings › Android Auto › Advanced car-screen sizes), changing Overall size no longer changes it. Putting them back to 100% has it follow Overall size again. The button that opens those settings is now in the app's colour, so it's easy to find
+- Pop-ups clear of the turn card: on a short screen, such as a phone in landscape, a pop-up that would cover the turn card and its lanes now shows on the other side, above the speedometer
+- Speed bumps on the map only when close: their markers show about 100 m ahead (a little further at speed), not all along the route from far off (thanks to desko1973, #476)
+- Calmer alerts: only speed cameras, sharp bends, traffic jams and the wrong-way warning pop up on screen to start with, and only one at a time (one that comes while another shows waits its turn; a camera goes first). The other warnings are still said or chimed, and Settings › Alerts › Hazards › "Other warnings as pop-ups" brings their pop-ups back. A new speed limit is now just said, and only when it's lower than the one before, with no chime or pop-up (Settings › Alerts › Speed has "Also when it goes up", and the chime and pop-up can be turned back on there), and isn't said over a direction or another warning: the sign by the speedometer still changes and pulses
+- Fewer repeated directions: the "…then at the roundabout take the 2nd exit" part is no longer added to the early call-out well before a turn, and is only said when the next move really comes straight after (about 10 seconds on), not whenever it was within 450 m
+
+### Fixed
+- Android Auto search: what you'd typed was wiped out after three letters on some cars, so a search never got further. While it searches, the list now says "Searching…" instead of switching to Android Auto's spinner, which emptied the search box. The search button also goes straight to the search screen with the keyboard (and Home, Work, recent and saved places), instead of the app's search card first and then that (thanks to Dry-Secretary2456)
+- Sending a report froze a slow head unit for several seconds after a crash: the crash record is now read quickly, in the background, and the report also says why the app was stopped, where Android recorded it (thanks to MAIS-dev, #475)
+- U-turn arrow the wrong way round where they drive on the left (India, Britain…): the turn card and the driver's display showed a U-turn going round to the left; it now goes round to the right (thanks to Srikanth1022v, #474)
+- Taken past the door and round the block near the destination: a route planned again on the way could go right past where you're going and on for 800 m just to arrive on your side of the road. That's now checked on re-planned routes too, and the plain way is used when it's quicker (thanks to Srikanth1022v, #474)
+- Road names hidden under traffic on the TomTom and OpenStreetMap maps: the green of free-flowing roads (and the other traffic colours) was drawn over the names; it now goes under them, as on the Mapbox map
+- Re-routing on head units whose GPS sends no speed: since the last update, going off the route might not have found a new route on those units, as they looked as if they were standing still
+- Zebra crossing stripes on Android Auto: they're now drawn to the width of the road on the car screen too (they could come out too big or too small there)
+- Belisha beacons that seemed to be missing: on sharp phone screens they were drawn only a few pixels across, so they couldn't be made out at zebra crossings. They're now sized like the stop signs (much bigger on phones, a little bigger on head units and Android Auto), and zebras in Ireland get them too (thanks to karthikeyansr-lgtm, #427)
+
 ## 1.0.1053 — 28 Nov 2026
 
-- Small fixes and improvements
+### Fixed
+- Belisha beacons at every zebra crossing: crossings drawn with their stripes but no beacons were ones mapped a different way in OpenStreetMap (crossing_ref=zebra, or in Britain any marked crossing with no signals, which is a zebra by law). The beacons are also about 60% bigger and show from further out (thanks to karthikeyansr-lgtm, #427)
 
 ## 1.0.1051 — 28 Nov 2026
 
@@ -14,7 +133,6 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - The problem report says where a crash in the map's own code happened (the signal and the first library or function names), to track down crashes that leave nothing else behind (thanks to MAIS-dev, #460)
 
 ### Fixed
-- Belisha beacons at every zebra crossing: crossings drawn with their stripes but no beacons were ones mapped a different way in OpenStreetMap (crossing_ref=zebra, or in Britain any marked crossing with no signals, which is a zebra by law). The beacons are also about 60% bigger and show from further out (thanks to karthikeyansr-lgtm, #427)
 - Map stuck in night light: choosing Day or Night in Settings could leave the map as it was when the app already looked that way, and the map is never left in the settings preview's Day or Night light now
 
 ## 1.0.1049 — 28 Nov 2026
@@ -22,17 +140,14 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ### New
 - Use the car's GPS: a switch in Settings › Android Auto and in the car's own settings. Off uses only the phone's GPS for your position and direction, for cars whose own GPS is slow or gives a wrong direction (the 3D car turning sideways, the map lagging). On by default, as it was (thanks to AlixzanderDB)
 - Dim the screen in tunnels: Settings › Screen › "Dim the screen in tunnels" dims the screen while your route goes through a tunnel, day or night (it needs the route to know about the tunnel, which Mapbox routes do) (thanks to desko1973, #471)
-- Use the car's GPS: a switch in Settings › Android Auto and in the car's own settings. Off uses only the phone's GPS for your position and direction, for cars whose own GPS is slow or gives a wrong direction (the 3D car turning sideways, the map lagging). On by default, as it was (thanks to AlixzanderDB)
 
 ### Improved
-- The problem report says where a crash in the map's own code happened (the signal and the first library or function names), to track down crashes that leave nothing else behind (thanks to MAIS-dev, #460)
 - OpenStreetMap map not appearing: the check that explains a blank map now asks about OpenFreeMap (where that map comes from) instead of Mapbox, and says what's wrong: its server not answering, nothing being drawn, or the connection being blocked. The problem report says the result too (thanks to karthikeyansr-lgtm, #464)
 - Lighter on slow head units: standing still (at a red light or parked with a route), the route isn't re-drawn every second, the driven line isn't re-sent, the flowing light and blinking lane arrows pause, and it no longer re-plans over and over when parked beside the road. In the background the map isn't asked to draw at all and the app wakes up ten times a second instead of at every screen refresh. Driving with the app in front is unchanged (thanks to stingone, #463)
 - Search finds places abroad: when a search in your own country finds nothing (or only a couple of places once you've finished typing), it's asked again everywhere, so a city in another country is found without changing the Search country setting (thanks to hvdwolf, #469)
 - Signs and cards on the Android Auto map are sized from the car screen itself (the same share of it on every car screen) and grow with Overall size: they were huge on some screens and tiny on others (thanks to desko1973, #470)
 
 ### Fixed
-- Map stuck in night light: choosing Day or Night in Settings could leave the map as it was when the app already looked that way, and the map is never left in the settings preview's Day or Night light now
 - Warnings about things above a tunnel: speed bumps, schools and crossings on a road over or beside a tunnel are no longer warned about, or drawn, while you drive through it (thanks to desko1973, #471)
 - Wrong school warnings: a school is only warned about when it's close to your road (about 60 m), not when it's 90 m off, such as one near a roundabout at the end of the street (thanks to joel941703-hash, #462)
 

@@ -19,11 +19,12 @@ const FREE_SCOPES = ["fonts:read"];
 const TOMTOM_PATHS = ["search/2/", "routing/1/", "traffic/services/", "maps/orbis/", "map/1/", "search/3/"];
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     try {
       if (url.pathname === "/session" && req.method === "POST") return await session(req, env);
-      if (url.pathname.startsWith("/tomtom/")) return await tomtom(req, env, url);
+      if (url.pathname.startsWith("/tomtom/")) return await tomtom(req, env, url, ctx);
+      if (url.pathname === "/health") return await health(env);
       if (url.pathname === "/") return new Response("Horizon Maps key server", { status: 200 });
       return new Response("Not found", { status: 404 });
     } catch (e) {
@@ -34,6 +35,34 @@ export default {
 
 function json(o, status = 200) {
   return new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
+
+// ------------------------------------------------------------------ set-up check
+// Open /health to see whether each key works. It never shows a key or a token, only "ok" or a short reason, and the answer is kept
+// for a minute so nobody can use this page to run up Mapbox, TomTom or Google requests.
+let healthCache = { at: 0, body: null };
+async function health(env) {
+  if (healthCache.body && Date.now() - healthCache.at < 60000) return json(healthCache.body);
+  const safe = (e, prefix, fallback) => { const m = String(e && e.message || e); return m.startsWith(prefix) ? m : fallback; };
+  const out = {};
+  for (const k of ["MAPBOX_USER", "MAPBOX_SECRET", "TOMTOM_KEY", "SESSION_SECRET", "GOOGLE_SERVICE_ACCOUNT"]) if (!env[k]) out[k] = "missing";
+  out.mapbox = "not checked"; out.tomtom = "not checked"; out.google = "not checked";
+  if (env.MAPBOX_USER && env.MAPBOX_SECRET) {
+    try { await newMapboxToken(env, PLUS_SCOPES); out.mapbox = "ok"; }
+    catch (e) { out.mapbox = safe(e, "Mapbox token: HTTP", "could not reach Mapbox"); }
+  }
+  if (env.TOMTOM_KEY) {
+    try {
+      const r = await fetch(`https://api.tomtom.com/search/2/geocode/london.json?limit=1&key=${encodeURIComponent(env.TOMTOM_KEY)}`);
+      out.tomtom = r.ok ? "ok" : "TomTom: HTTP " + r.status;
+    } catch (e) { out.tomtom = "could not reach TomTom"; }
+  }
+  if (env.GOOGLE_SERVICE_ACCOUNT) {
+    try { await googleAccessToken(env); out.google = "ok (signed in; Play permission is checked at the first purchase)"; }
+    catch (e) { out.google = safe(e, "Google sign-in: HTTP", "the Google file could not be read: check it was pasted whole, from { to }"); }
+  }
+  healthCache = { at: Date.now(), body: out };
+  return json(out);
 }
 
 // ------------------------------------------------------------------ the app's session
@@ -48,14 +77,27 @@ async function session(req, env) {
     plus = await subscriptionActive(env, token);
     checked = true;
   }
-  const mapbox = await mapboxToken(env, plus ? PLUS_SCOPES : FREE_SCOPES);
-  const out = { mapbox, expiresIn: HOUR, plus, checked };
+  const { token: mapbox, expiresIn } = await mapboxToken(env, plus ? PLUS_SCOPES : FREE_SCOPES);
+  const out = { mapbox, expiresIn, plus, checked };
   if (plus) out.session = await sign(env, install, Math.floor(Date.now() / 1000) + HOUR);
   return json(out);
 }
 
 // an hour-long public token, made from the account's secret token (Mapbox's temporary tokens can't last longer than an hour)
+// Everyone with the same scopes can share one: it is made once and handed out for 20 minutes (so thousands of phones asking cost
+// Mapbox a few token requests an hour, not one each), and the app is told how long that copy has left.
+const mapboxCache = new Map();
 async function mapboxToken(env, scopes) {
+  const key = scopes.join(",");
+  const now = Math.floor(Date.now() / 1000);
+  const hit = mapboxCache.get(key);
+  if (hit && hit.reuseUntil > now) return { token: hit.token, expiresIn: Math.max(300, hit.expires - now) };
+  const made = await newMapboxToken(env, scopes);
+  mapboxCache.set(key, { token: made.token, expires: now + HOUR, reuseUntil: now + 20 * 60 });
+  return { token: made.token, expiresIn: HOUR };
+}
+
+async function newMapboxToken(env, scopes) {
   const expires = new Date(Date.now() + HOUR * 1000).toISOString();
   const r = await fetch(`https://api.mapbox.com/tokens/v2/${env.MAPBOX_USER}?access_token=${env.MAPBOX_SECRET}`, {
     method: "POST",
@@ -63,7 +105,7 @@ async function mapboxToken(env, scopes) {
     body: JSON.stringify({ expires, scopes }),
   });
   if (!r.ok) throw new Error("Mapbox token: HTTP " + r.status);
-  return (await r.json()).token;
+  return { token: (await r.json()).token };
 }
 
 // ------------------------------------------------------------------ Google Play: is this subscription paid up?
@@ -72,10 +114,14 @@ async function subscriptionActive(env, purchaseToken) {
   const access = await googleAccessToken(env);
   const r = await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`,
     { headers: { authorization: "Bearer " + access } });
-  if (!r.ok) return false;
+  // Only a token Google says it doesn't know means "no subscription". Any other problem (Google busy, the service account not set
+  // up yet) is an error, so the app keeps what it had instead of switching a paying person's Plus off.
+  if (r.status === 400 || r.status === 404 || r.status === 410) return false;
+  if (!r.ok) throw new Error("Google Play check: HTTP " + r.status);
   const s = await r.json();
-  const okState = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(s.subscriptionState);
-  const okProduct = (s.lineItems || []).some(li => li.productId === PRODUCT && (!li.expiryTime || Date.parse(li.expiryTime) > Date.now()));
+  // (a subscription that has been cancelled, so it won't renew, still works until the end of what was paid for: the expiry check below)
+  const okState = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED"].includes(s.subscriptionState);
+  const okProduct = (s.lineItems || []).some(li => li.productId === PRODUCT && (li.expiryTime ? Date.parse(li.expiryTime) > Date.now() : s.subscriptionState !== "SUBSCRIPTION_STATE_CANCELED"));
   return okState && okProduct;
 }
 
@@ -129,18 +175,68 @@ async function verify(env, s) {
   return sig === await hmac(env, install + "." + exp);
 }
 
-async function tomtom(req, env, url) {
+// ------------------------------------------------------------------ traffic incidents, shared between Plus users
+//
+// Phones ask for the incidents in a box round them every few minutes. Everyone in the same part of town asks nearly the same
+// thing, so the box is moved to a fixed grid (every phone in the same 0.1 degree square, about 7 to 11 km, asks for the same, slightly
+// larger box) and the answer is kept for 90 seconds. Most requests then never reach TomTom, which is quicker for the phone and uses
+// far less of the TomTom allowance. The phone gets everything it asked for, plus a little more round the edges.
+//
+// Nothing is logged or stored about who asked: the kept answer is only the incidents of that square, under a key made of the
+// square and the language, and the phone's address is never passed to TomTom.
+const INCIDENT_PATH = "maps/orbis/traffic/incidents/details";
+const INCIDENT_TTL = 90;        // seconds an answer is kept
+const GRID = 0.1;               // degrees: phones within one square share an answer
+const MARGIN = 0.05;            // degrees added all round: a phone anywhere in its square still gets the whole box it asked for
+const MAX_HALF = 0.4;           // degrees: bigger requests than the app ever makes go straight through, uncached
+
+function snapIncidentBox(q) {
+  const b = String(q.get("bbox") || "").split(",").map(Number);
+  if (b.length !== 4 || b.some(v => !Number.isFinite(v))) return null;
+  const [minLon, minLat, maxLon, maxLat] = b;
+  const halfLon = (maxLon - minLon) / 2, halfLat = (maxLat - minLat) / 2;
+  if (!(halfLon > 0 && halfLat > 0) || halfLon > MAX_HALF || halfLat > MAX_HALF) return null;
+  if (Math.abs(minLat) > 85 || Math.abs(maxLat) > 85 || Math.abs(minLon) > 180 || Math.abs(maxLon) > 180) return null;
+  const cLon = Math.round(((minLon + maxLon) / 2) / GRID) * GRID, cLat = Math.round(((minLat + maxLat) / 2) / GRID) * GRID;
+  const hLon = Math.ceil((halfLon + MARGIN) / MARGIN) * MARGIN, hLat = Math.ceil((halfLat + MARGIN) / MARGIN) * MARGIN;
+  const f = v => Number(v.toFixed(4));
+  return [f(cLon - hLon), f(cLat - hLat), f(cLon + hLon), f(cLat + hLat)];
+}
+
+async function tomtom(req, env, url, ctx) {
   if (!await verify(env, req.headers.get("x-plus-session"))) return new Response("Not a Plus session", { status: 401 });
   const path = url.pathname.slice("/tomtom/".length);
   if (!TOMTOM_PATHS.some(p => path.startsWith(p))) return new Response("Not allowed", { status: 403 });
   const q = new URLSearchParams(url.search);
   q.delete("key");
-  q.set("key", env.TOMTOM_KEY);
   const headers = { "content-type": req.headers.get("content-type") || "application/json" };
   // (the traffic incidents service is told which details to send in a header of its own)
   for (const h of ["attributes", "tomtom-api-version", "accept-language"]) { const v = req.headers.get(h); if (v) headers[h] = v; }
+
+  // incidents in a box: one shared answer for everyone in the same grid square (see above)
+  let cacheKey = null;
+  if (req.method === "GET" && path === INCIDENT_PATH) {
+    const box = snapIncidentBox(q);
+    if (box) {
+      q.set("bbox", box.join(","));
+      const parts = ["apiVersion", "timeValidity", "language", "bbox"].map(k => k + "=" + (q.get(k) || ""));
+      cacheKey = new Request("https://incidents.cache.invalid/?" + parts.join("&") + "&a=" + encodeURIComponent((headers["attributes"] || "") + "|" + (headers["tomtom-api-version"] || "")));
+      const hit = await caches.default.match(cacheKey);
+      if (hit) return new Response(hit.body, { status: 200, headers: { "content-type": hit.headers.get("content-type") || "application/json", "x-incidents": "shared" } });
+    }
+  }
+
+  q.set("key", env.TOMTOM_KEY);
   const init = { method: req.method, headers };
   if (req.method !== "GET" && req.method !== "HEAD") init.body = await req.arrayBuffer();
   const r = await fetch(`https://api.tomtom.com/${path}?${q}`, init);
-  return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  const type = r.headers.get("content-type") || "application/json";
+  if (cacheKey && r.status === 200) {
+    // (only a good answer is kept; a refusal or an error is never shared)
+    const body = await r.arrayBuffer();
+    const keep = new Response(body, { status: 200, headers: { "content-type": type, "cache-control": "public, max-age=" + INCIDENT_TTL } });
+    if (ctx && ctx.waitUntil) ctx.waitUntil(caches.default.put(cacheKey, keep)); else await caches.default.put(cacheKey, keep);
+    return new Response(body, { status: 200, headers: { "content-type": type, "x-incidents": "fresh" } });
+  }
+  return new Response(r.body, { status: r.status, headers: { "content-type": type } });
 }

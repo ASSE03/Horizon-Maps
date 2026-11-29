@@ -307,9 +307,10 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawManeuver(maneuver: Stri
         return
     }
     if (u == "MAKE_UTURN" || u == "ROUNDABOUT_BACK" || u == "LEFT_U_TURN" || u == "RIGHT_U_TURN") {
-        // Direction-specific U-turns: the road stem and return curve mirror for left/right
-        // manoeuvres, while a generic U-turn retains the standard left-return symbol.
-        val rightReturn = u == "RIGHT_U_TURN"
+        // Direction-specific U-turns: the road stem and return curve mirror for left/right manoeuvres. A plain U-turn goes round
+        // the way the traffic does: to the right where they drive on the left (India, Britain…), where it was always drawn going
+        // round to the left (Srikanth1022v, #474)
+        val rightReturn = u == "RIGHT_U_TURN" || (u != "LEFT_U_TURN" && roundaboutClockwise)
         val x = if (rightReturn) 16f else 32f
         val otherX = if (rightReturn) 32f else 16f
         val startAngle = if (rightReturn) 180f else 0f
@@ -516,4 +517,16 @@ fun Switch(checked: Boolean, onChange: (Boolean) -> Unit) {
             uncheckedThumbColor = c.sub, uncheckedTrackColor = c.tile, uncheckedBorderColor = c.line,
         ),
     )
+}
+
+/**
+ * Small text that is never drawn smaller than 11 sp as the user sees it ([ScreenFit.legibleSp]): the app draws everything at 85% of
+ * Android's size or less, so a 12 sp label came out near 10 sp, and about 9 sp on a small phone. For the trip sheet's labels; not for
+ * the car screen, whose units are its own.
+ */
+@androidx.compose.runtime.Composable
+internal fun legible(sp: Float): androidx.compose.ui.unit.TextUnit {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val sys = android.content.res.Resources.getSystem().displayMetrics.density
+    return com.headunit.launcher.ScreenFit.legibleSp(sp, d.density, sys).sp
 }

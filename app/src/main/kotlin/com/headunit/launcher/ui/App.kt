@@ -72,12 +72,7 @@ internal fun findActivity(c: android.content.Context): android.app.Activity? {
  *   side along it.
  * In 5% steps, down to 85% at most. It used to be a fixed 100% whatever the screen, though Settings said it went by the screen.
  */
-internal fun recommendedMainUiScale(widthDp: Int, heightDp: Int): Int {
-    if (widthDp <= 0 || heightDp <= 0) return 100
-    val short = minOf(widthDp, heightDp).toFloat(); val long = maxOf(widthDp, heightDp).toFloat()
-    val fit = minOf(short / 390f, long / 820f).coerceIn(0.85f, 1f)
-    return (Math.round(fit * 100f / 5f) * 5).coerceIn(85, 100)
-}
+internal fun recommendedMainUiScale(widthDp: Int, heightDp: Int): Int = com.headunit.launcher.ScreenFit.phoneScalePercent(widthDp, heightDp)
 
 /** The whole app: the map full screen with its overlays, and the settings screen on top when it is open. */
 @Composable
@@ -204,7 +199,7 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     // Settings > Map: how much detail, which colours, and where Mapbox's logo goes
     val mapDetail = prefs.mapDetail()
     LaunchedEffect(mapDetail) { map.setMapDetail(mapDetail) }
-    val mapColours = prefs.s(PreferenceKeys.MAP_COLOURS, "mapbox")
+    val mapColours = prefs.s(PreferenceKeys.MAP_COLOURS, "horizon")
     // (anyone who'd picked the short-lived Custom colours keeps the theme it started from)
     // Custom: the theme it starts from, with its own colours on top
     val customOn = mapColours == "custom"
@@ -274,10 +269,10 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     val b3d = prefs.b(PreferenceKeys.BUILDINGS_3D, true)
     LaunchedEffect(sat, b3d) { map.setView(sat, b3d) }
     val lampGap = prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0
-    val lampsOn = prefs.b(PreferenceKeys.LAMPS, true)
+    val lampsOn = prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong())
     LaunchedEffect(lampsOn) { map.lampsEnabled(lampsOn) }
     LaunchedEffect(lampGap) { delay(1200); map.applyLampGap(lampGap) }
-    val treesOn = prefs.b(PreferenceKeys.TREES, true)
+    val treesOn = prefs.b(PreferenceKeys.TREES, com.headunit.launcher.DeviceClass.strong())
     LaunchedEffect(treesOn) { map.treesEnabled(treesOn) }
     // where you parked, on the map (for 2 days)
     val parkedRaw = prefs.s(PreferenceKeys.PARKED_SPOT, "")
@@ -316,14 +311,14 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
         onDispose { map.onFavTap = null }
     }
     // the extra 3D features (Settings > On the map)
-    val xFacades = prefs.b(PreferenceKeys.FACADES, true); val xLand = prefs.b(PreferenceKeys.LANDMARKS3D, true); val xPaths = prefs.b(PreferenceKeys.PATHS, true)
-    val xTerrain = prefs.b(PreferenceKeys.TERRAIN, false); val xTap = prefs.b(PreferenceKeys.TAPSELECT, true); val xFurn = prefs.b(PreferenceKeys.FURNITURE3D, true); val xClear = prefs.b(PreferenceKeys.CLEARVIEW, true)
+    val xFacades = prefs.b(PreferenceKeys.FACADES, com.headunit.launcher.DeviceClass.strong()); val xLand = prefs.b(PreferenceKeys.LANDMARKS3D, com.headunit.launcher.DeviceClass.strong()); val xPaths = prefs.b(PreferenceKeys.PATHS, true)
+    val xTerrain = prefs.b(PreferenceKeys.TERRAIN, false); val xTap = prefs.b(PreferenceKeys.TAPSELECT, true); val xFurn = prefs.b(PreferenceKeys.FURNITURE3D, com.headunit.launcher.DeviceClass.strong()); val xClear = prefs.b(PreferenceKeys.CLEARVIEW, true)
     LaunchedEffect(xFacades, xLand, xPaths, xTerrain, xTap, xFurn, xClear) { map.setExtras(xFacades, xLand, xPaths, xTerrain, xTap, xFurn, xClear) }
     // Mapbox's HD roads (on by itself in the UK only: elsewhere they could leave the streets missing)
     val xHd = com.headunit.launcher.hdRoadsWanted(prefs, engine.detectedCountry)
     LaunchedEffect(xHd) { map.setHdRoads(xHd) }
     // real rain and snow on the map when it's raining or snowing where you are (Weather effects)
-    val wxOn = prefs.b(PreferenceKeys.RAIN_EFFECTS, false)
+    val wxOn = prefs.b(PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong())
     // (with the kinds switched off in Settings > Weather shown as overcast)
     val wxNow = prefs.mapWeather(engine.weather?.code)
     LaunchedEffect(wxOn, wxNow) { map.setWeather(if (wxOn) wxNow else null) }
@@ -412,11 +407,11 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                         // (stretched up behind the camera notch with the map: it used to start under it, a hard edge across the top)
                         Box(Modifier.fillMaxSize().bleedCutout(bleed)) { NightSky(Modifier.fillMaxWidth().fillMaxHeight(0.2f)) }
                     // in a tunnel (no GPS) the map is dimmed a little, as the car's own screen would be
-                    if (engine.deadReckoning && !c.dark && prefs.b(PreferenceKeys.TUNNELDIM, true)) Box(Modifier.fillMaxSize().bleedCutout(bleed).background(Color.Black.copy(alpha = 0.35f)))
+                    if (engine.deadReckoning && !engine.deadReckoningLong && !c.dark && prefs.b(PreferenceKeys.TUNNELDIM, true)) Box(Modifier.fillMaxSize().bleedCutout(bleed).background(Color.Black.copy(alpha = 0.35f)))
                     val wxCode = prefs.mapWeather(engine.weather?.code)
                     // rain, snow or fog over the map to match the real weather where you are
                     // (the map draws rain and snow itself now; the screen overlay is kept for fog, and for when the map can't)
-                    if (prefs.b(PreferenceKeys.RAIN_EFFECTS, false) && wxCode != null && (wxCode == 45 || wxCode == 48 || !map.drawsWeather)) WeatherFx(wxCode, Modifier.fillMaxSize())
+                    if (prefs.b(PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong()) && wxCode != null && (wxCode == 45 || wxCode == 48 || !map.drawsWeather)) WeatherFx(wxCode, Modifier.fillMaxSize())
                     // (in the small picture-in-picture window, #301: just the turn and the time left over the map)
                     if (PipUi.on) PipOverlay(engine) else NavOverlays(engine, onSettings = { settings = true })
                     if (!PipUi.on && prefs.b(PreferenceKeys.PERFORMANCE_METER, false) && engine.perfLine.isNotEmpty()) Text(engine.perfLine, color = Color.White, fontSize = 12.sp,
