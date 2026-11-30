@@ -262,7 +262,10 @@ object RouteExtras {
             val t = e.optJSONObject("tags") ?: continue
             val id = e.optLong("id")
             pos[id] = LL(e.getDouble("lat"), e.getDouble("lon"))
-            zebra[id] = isZebra(t, Overpass.countryAt(pos[id]!!) in BEACON_LANDS)
+            // fork FR : les balises lumineuses (boules orange) n'existent qu'au Royaume-Uni et en Irlande ; en France un passage
+            // « zebra » d'OpenStreetMap est un passage piéton ordinaire, sans balise (Cédric, 30/11)
+            val beaconLand = Overpass.countryAt(pos[id]!!) in BEACON_LANDS
+            zebra[id] = beaconLand && isZebra(t, true)
         }
         val out = LinkedHashMap<Long, Triple<LL, Double, Boolean>>()
         for (w in ways) {

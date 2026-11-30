@@ -390,6 +390,7 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Réglages allégés : plus de rubrique de don, ni de proposition de don à l'ouverture.
 
 ### Corrigé
+- Boules orange sur poteaux rayés aux passages piétons : ce sont des balises anglaises, elles ne s'affichent plus en France (seulement au Royaume-Uni et en Irlande).
 - Radar non annoncé au retour : après un aller-retour de moins de 10 minutes, le radar est de nouveau annoncé dans l'autre sens.
 - Textes encore en anglais (hors cartes téléchargées, prévisions « Today »).
 - Android Auto : quand ses boutons reviennent, le compteur et le logo Mapbox se décalent bien pour ne pas être dessous.
