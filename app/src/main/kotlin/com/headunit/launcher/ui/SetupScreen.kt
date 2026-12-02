@@ -63,6 +63,7 @@ import com.headunit.launcher.OfflineRouter
 import com.headunit.launcher.Prefs
 import com.headunit.launcher.PreferenceKeys
 import com.headunit.launcher.mapSource
+import com.headunit.launcher.setMapboxToken
 import com.headunit.launcher.setApiKey
 import kotlinx.coroutines.delay
 
@@ -170,7 +171,7 @@ private fun KeyStep(prefs: Prefs, engine: NavEngine) {
     Text("Horizon Nav utilise Mapbox pour la carte, le trafic en direct, la recherche et les itinéraires. Il faut votre propre jeton d'accès Mapbox gratuit : la carte tourne sur votre compte Mapbox (gratuit pour un usage personnel).", color = c.text, fontSize = 15.sp)
     Text("1. Allez sur account.mapbox.com et créez un compte ou connectez-vous\n2. Ouvrez Tokens et copiez votre « Default public token » (il commence par pk.)\n3. Collez-le ici", color = c.sub, fontSize = 14.sp)
     var k by remember { mutableStateOf(prefs.s(PreferenceKeys.MAPBOX_TOKEN, "")) }
-    SField(k, { k = it; prefs.put(PreferenceKeys.MAPBOX_TOKEN, com.headunit.launcher.MapboxRest.clean(it)) }, placeholder = "Jeton d'accès Mapbox (pk.…)", width = 560.dp, fill = true)
+    SField(k, { k = it; prefs.setMapboxToken(it) }, placeholder = "Jeton d'accès Mapbox (pk.…)", width = 560.dp, fill = true)
     val t = k.trim()
     when {
         t.isEmpty() -> Text("Sans jeton la carte reste vide ; les itinéraires peuvent quand même venir du pack hors ligne.", color = c.sub, fontSize = 13.sp)

@@ -4,6 +4,34 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+## 1.0.1117 — 1 Dec 2026
+
+- Small fixes and improvements
+
+## 1.0.1116 — 1 Dec 2026
+
+### Improved
+- Google Play edition on Android Auto: search, settings, stops and reports now open Android Auto's own screens, and a Search button joins the row of buttons, so the car map shows only the map and driving information, as Google asks
+- Pop-ups: your arrow no longer slides sideways towards a warning pop-up (such as a traffic jam) on a portrait head unit; it just moves up clear of it
+- Smoother driving: the turn card and lane checks do less work several times a second, which helps slower head units
+- Location pop-up: if your phone's location is switched off when the app opens, it now asks whether to turn it on and takes you to the right settings page (thanks to the reporter, #520)
+- Turn card: the distance and the exit number (roundabout exit, motorway junction) are on the top line, and the road number and street on the line below (thanks to the reporter, #511)
+- Traffic light size: a new setting under Settings › On your route makes the traffic lights on the map smaller or bigger (thanks to the reporter, #496)
+- Time left: a traffic jam that was already in the route's time is no longer added a second time as an incident, which could make the arrival time far too late (thanks to the reporter, #514)
+- Auto day/night: when your unit doesn't switch its own mode, the app now waits about 25 minutes after sunrise before going to day, closer to when the car's own screens do (thanks to the reporter, #523)
+- Charging and fuel stop suggestion: the box in the route overview is no longer far too tall, and the Add stop button stays visible (thanks to the reporter, #538)
+- Belisha beacons: only zebra crossings in Britain and Ireland get beacons now. Before, an English (UK) phone abroad, or any marked crossing in Britain, could show them everywhere (thanks to the reporter, #506)
+- Pedestrian crossings on the map only show within about 500 m ahead on a route, instead of from 2 km away (thanks to the reporter, #510)
+- Sort favourites: your choice of Nearest or A–Z is remembered (thanks to the reporter, #539)
+- Polish: the "arrival" label on the trip card is translated (and in every other language too) (thanks to the reporter, #536)
+- Roundabouts: the roundabout symbol stays on the turn card until you leave the roundabout (thanks to the reporter, #512)
+- Simpler car screen on Google Play: the Google Play edition now shows only the map and driving information on the Android Auto screen, as Google asks. The fuel and charging costs, weather on the route, advice for the conditions, fuel prices on places and the Demo button are no longer drawn there. They are all still on your phone, and the GitHub edition is unchanged
+
+## 1.0.1109 — 29 Nov 2026
+
+### Improved
+- The map follows your keys and is never blank: left on automatic, it is Mapbox's map when a Mapbox token is entered (whatever other key there is), TomTom's map when there is only a TomTom key, and OpenStreetMap's, which needs no key, when there is neither. Adding a Mapbox token switches the map to Mapbox's straight away, and a map you picked yourself is used while its key is there
+
 ## 1.0.1107 — 29 Nov 2026
 
 - Small fixes and improvements

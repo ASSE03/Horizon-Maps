@@ -432,6 +432,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var lastBumpAt = 0L
     /** Which speed bumps the map is showing (see the hazard checks), so the list is only sent when it changes. */
     private var bumpsShownSig = 0
+    private var crossShownSig = 0
+    private var insCache: List<Step>? = null
+    private var insFor: Route? = null
+    private var insForSteps: List<Step>? = null
+    private var insMine = false
+    private var roadFastAt = 0L
+    private var roadFastFor = Double.NaN
+    private var roadFastNow = false
+    private val CROSSING_NAMES = setOf("zebra", "marked", "uncontrolled")
     private val zoneAlerted = HashSet<String>()
     private var barSig = 0
     private var servicesSig = 0
@@ -1632,13 +1641,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val now = System.currentTimeMillis()
             // (with Plus set up, the token comes from the key server: nothing to add, it's just on its way)
             if (Plus.offered) { KeyServer.refreshSoon(); return }
-            if (refusedMb != mbToken && now - noTokenToldAt > 60_000L) {
-                noTokenToldAt = now
-                toast("Ajoutez votre jeton d'accès Mapbox (il commence par pk.) dans Réglages > Clés et comptes pour afficher la carte", 8000)
-            }
-            return
-        }
-        map.setToken(mapToken)
+            // (no Mapbox token: the OpenStreetMap map is shown, which needs none, instead of a blank screen: [Prefs.mapSource])
+            noTokenToldAt = now
+        } else map.setToken(mapToken)
         watchMapLoad()
         map.keepBaseLook = false
         map.recolourBase = false
@@ -1655,9 +1660,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // Mapbox's own map: kept off the network again in Offline mode (it draws what it has stored)
         mapboxOffline(Net.offline)
         OfflineServer.stop()
-        val src = prefs.mapSource()
+        // (a Mapbox token that Mapbox turned down counts as none: OpenStreetMap's map shows instead of a blank one)
+        val src0 = prefs.mapSource()
+        val src = if (src0 == "mapbox" && !hasMapToken && !Plus.offered) "osm" else src0
         when {
-            map.isSatellite || src == "mapbox" -> map.setStyleUrl(map.baseStyle())
+            (map.isSatellite && hasMapToken) || src == "mapbox" -> map.setStyleUrl(map.baseStyle())
             src == "tomtom" -> {
                 if (hasKey && refusedKey != apiKey && ttMapRefusedKey != apiKey) {
                     // TomTom's map in the Horizon colours, as in Horizon Nav
@@ -5894,6 +5901,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var bottomCover = 0.0
     /** Extra bottom coverage from a temporary alert popup, so the locator rises above it while visible. */
     var popupCover = 0.0
+    private var coverBeforePopup = 0.0
+    private var leftBeforePopup = 0.0
     /** Portrait layout is known before the first trip-card measurement completes. */
     var portraitLayout = false
 
@@ -6323,7 +6332,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
         }
         // portrait: keep the locator clear of the trip card (its centre sits at (1 + pad) / 2 of the height)
-        val combinedCover = (bottomCover + popupCover).coerceIn(0.0, 0.85)
+        // (while a pop-up shows, the cards under it never count as smaller than just before it came: a traffic jam or incident pop-up
+        // hides the incident line above the trip card, which shrank the covered part, so your arrow dropped towards the pop-up
+        // instead of rising clear of it)
+        if (popupCover <= 0.0) coverBeforePopup = bottomCover
+        val combinedCover = ((if (popupCover > 0.0) max(bottomCover, coverBeforePopup) else bottomCover) + popupCover).coerceIn(0.0, 0.85)
         if (combinedCover > 0.0) pad = minOf(pad, 2.0 * (1.0 - combinedCover - 0.09) - 1.0).coerceAtLeast(0.0)
         tBMode = if (northUp) 0 else if (navigating || sp > 2.0) 1 else 2
         // stopped for 30 s (lights, a queue): a flat top-down view of the traffic round you, back to normal as soon as you move.
@@ -6406,6 +6419,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 // the screen panels have been measured.
                 tLeft = sideShiftSeen ?: 0.0
         }
+        // (while a pop-up shows, the arrow keeps its sideways place: rising clear of the pop-up brought it level with the cards on the
+        // other side, which pushed it sideways, straight towards the pop-up, on a portrait head unit)
+        if (popupCover > 0.0 && navigating) tLeft = leftBeforePopup else leftBeforePopup = tLeft
         if (settingsPreview || orbiting) tLeft = 0.0
         map.cardsMirrored = layoutMirrored && !isCar // (Android Auto always has its cards on the left)
         camTargetAt = android.os.SystemClock.elapsedRealtime()
@@ -7950,10 +7966,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 d.secs * ((d.end - max(progress, d.off)) / span).coerceIn(0.0, 1.0)
             }
             // plus live incidents' hold-ups that the route's own traffic doesn't know about (a jam announced but not in the time)
-            val incAhead = if (incDelaysRoute !== r) 0.0 else incDelays.sumOf { d ->
+            // (only what goes beyond the delay the route already has: the same jam was being counted twice, once in the route's
+            // traffic and again as an incident, which could nearly double the time, GitHub #514)
+            val incAhead = if (incDelaysRoute !== r) 0.0 else max(0.0, incDelays.sumOf { d ->
                 val span = max(1.0, d.end - d.off)
                 d.secs * ((d.end - max(progress, d.off)) / span).coerceIn(0.0, 1.0)
-            }
+            } - ahead)
             val ahead2 = ahead + incAhead
             // Mapbox supplies a duration for each road segment. Sum the time still ahead on those segments rather than
             // spreading the whole route's free-flow time evenly by distance (which made ETA wrong on mixed-speed roads).
@@ -8008,7 +8026,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
 
         if (!light && !shadow()) try { routeExtrasTick(r, progress) } catch (e: Exception) { android.util.Log.w("NavEngine", "route extras failed", e) }
-        val ins = RouteGuidancePolicy.guidanceSteps(r.steps, r.mine.isNotBlank() || drivingMine.isNotBlank())
+        // (the filtered step list is kept per route: it was made afresh four times a second, garbage on a slow head unit)
+        val mineNow = r.mine.isNotBlank() || drivingMine.isNotBlank()
+        val ins = insCache?.takeIf { insFor === r && insForSteps === r.steps && insMine == mineNow }
+            ?: RouteGuidancePolicy.guidanceSteps(r.steps, mineNow).also { insCache = it; insFor = r; insForSteps = r.steps; insMine = mineNow }
         var k = ins.indexOfFirst { it.off > progress + 4 }
         if (k < 0) k = ins.size - 1
         if (k >= 0) {
@@ -8031,7 +8052,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // Kept once seen for this junction: the road under you is read off the map each time, and when that read came back
             // empty (often, on a slower phone or at speed) the lanes on the turn card vanished between 1.9 and 1 km, and the lane
             // view's closer zoom came and went with them, so the map kept zooming in and out (GitHub #271, video)
-            val seenFast = cur.exitNo.isNotBlank() || (fix?.let { f -> try { map.roadAt(f.pos, f.heading)?.cls } catch (e: Throwable) { null } }?.let { it.startsWith("motorway") || it.startsWith("trunk") } == true)
+            // (the road under you is looked up at most once a second, not at every guidance update: it scans the map's road lines)
+            val nowRoad = android.os.SystemClock.uptimeMillis()
+            if (nowRoad - roadFastAt >= 1000L || roadFastFor != cur.off) {
+                roadFastAt = nowRoad; roadFastFor = cur.off
+                roadFastNow = fix?.let { f -> try { map.roadAt(f.pos, f.heading)?.cls } catch (e: Throwable) { null } }?.let { it.startsWith("motorway") || it.startsWith("trunk") } == true
+            }
+            val seenFast = cur.exitNo.isNotBlank() || roadFastNow
             val fastRoad = seenFast || (laneFastFor == cur.off && laneFast)
             laneFast = fastRoad; laneFastFor = cur.off
             val realSec = if (d < (if (fastRoad) 1900 else 1000) && !arriving) r.lanes.filter {
@@ -8074,11 +8101,14 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val lmK = "$sk|${(progress / 20).toInt()}"
             if (lmK != lmKey) { lmKey = lmK; lmVal = if (d <= 600 && !arriving) (try { landmarkAt(r, cur, progress) } catch (e: Throwable) { 0 }) else 0 }
             val lm = lmVal
+            // going round a roundabout: the roundabout symbol stays until you leave it, instead of jumping to the next turn as soon as
+            // you drive in (GitHub #512). The distance and road are still those of the next turn.
+            val inRb = ins.getOrNull(k - 1)?.takeIf { !onApproach && !arriving && it.maneuver.uppercase().contains("ROUNDABOUT") && !cur.maneuver.uppercase().contains("ROUNDABOUT") && progress >= it.off - 2.0 && cur.off - it.off < 250.0 }
             val newTurn = TurnInfo(
-                d, street, cur.maneuver, if (thenOn) nxt?.maneuver else null,
-                if (thenOn && nxt != null) "Puis " + Geo.maneuverText(nxt.maneuver, nxt.roundExit) + (if (nxt.street.isNotBlank()) " sur ${nxt.street}" else "") else "",
-                laneSec, Geo.stepTag(cur), laneAdv, cur.roundExit, cur.sign,
-                exitNo = cur.exitNo, rbIn = cur.rbIn, rbOut = cur.rbOut, rbExits = cur.rbExits, thenGap = if (thenOn) gap else 0.0, thenExit = if (thenOn) (nxt?.roundExit ?: 0) else 0,
+                d, street, inRb?.maneuver ?: cur.maneuver, if (thenOn) nxt?.maneuver else null,
+                if (thenOn && nxt != null) "Puis ${Geo.maneuverText(nxt.maneuver, nxt.roundExit) + (if (nxt.street.isNotBlank()) " sur ${nxt.street}" else "")}" else "",
+                laneSec, Geo.stepTag(inRb ?: cur), laneAdv, (inRb ?: cur).roundExit, cur.sign,
+                exitNo = cur.exitNo, rbIn = (inRb ?: cur).rbIn, rbOut = (inRb ?: cur).rbOut, rbExits = (inRb ?: cur).rbExits, thenGap = if (thenOn) gap else 0.0, thenExit = if (thenOn) (nxt?.roundExit ?: 0) else 0,
                 junctionPic = cur.junctionPic, sides = cur.sides,
                 thenStreet = if (thenOn) nxt?.street.orEmpty() else "",
                 ref = cur.ref, thenRef = if (thenOn) nxt?.ref.orEmpty() else "",
@@ -9218,8 +9248,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     placed = pl; placedSig = sig
                     pushAvgZones(r, if (prefs.b(PreferenceKeys.AVGZONES, true)) pl.avg else emptyList())
                     // zebra and other marked crossings on the route, painted on the road
-                    map.setCrossings(if (zebraOn) pl.hz.filter { it.poi.kind == "crossing" && it.poi.name in setOf("zebra", "marked", "uncontrolled") }
-                        .take(300).map { Triple(it.poi.pos, pointAt(r, it.off).second, it.poi.name == "zebra") } else emptyList())
+                    // (drawn only once within about 500 m ahead, see the check as you drive, #510)
+                    crossShownSig = -1; map.setCrossings(emptyList())
                     // Speed bumps and raised tables are also marked on the map, reusing the existing route lookup.
                     // (drawn only once close: see the hazard checks as you drive, #476)
                     bumpsShownSig = -1; map.setSpeedBumps(emptyList())
@@ -9343,6 +9373,24 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             }
             val sig = near?.hashCode() ?: 0
             if (sig != bumpsShownSig) { bumpsShownSig = sig; map.setSpeedBumps(near ?: emptyList()) }
+        }
+        // zebra and other marked crossings only once within about 500 m ahead: on Android Auto they showed from 2 km away (#510).
+        // Which ones are in range is worked out without making a list; the list is made and sent to the map only when that changes
+        run {
+            val zebrasOn = prefs.b(PreferenceKeys.ZEBRAS, true)
+            var sig = 0
+            if (zebrasOn) for (i in pl.hz.indices) {
+                val h = pl.hz[i]
+                if (h.poi.kind != "crossing" || h.poi.name !in CROSSING_NAMES) continue
+                val ahead = h.off - progress
+                if (ahead >= -30.0 && ahead <= 500.0) sig = sig * 31 + i + 1
+            }
+            if (sig != crossShownSig) {
+                crossShownSig = sig
+                map.setCrossings(if (sig == 0) emptyList() else pl.hz.filter { h ->
+                    h.poi.kind == "crossing" && h.poi.name in CROSSING_NAMES && (h.off - progress).let { it >= -30.0 && it <= 500.0 }
+                }.map { h -> Triple(h.poi.pos, pointAt(r, h.off).second, h.poi.name == "zebra" && RouteExtras.beaconsAt(h.poi.pos)) })
+            }
         }
         // speed bumps and schools just ahead
         for (h in pl.hz) {

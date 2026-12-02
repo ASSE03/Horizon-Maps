@@ -239,10 +239,12 @@ object RouteExtras {
      */
     /** Britain and Ireland, where every zebra crossing has Belisha beacons by law. */
     private val BEACON_LANDS = setOf("GB", "IE")
-    private fun isZebra(t: JSONObject, uk: Boolean): Boolean {
+    /** Whether a zebra crossing at [p] has Belisha beacons: only in Britain and Ireland, and only once the country is known
+     *  (not guessed from the phone's language, which put beacons on every crossing abroad, #506). */
+    fun beaconsAt(p: LL): Boolean = Overpass.countryHere(p) in BEACON_LANDS
+    private fun isZebra(t: JSONObject): Boolean {
         val cr = t.optString("crossing").lowercase()
-        return cr == "zebra" || t.optString("crossing:markings").lowercase().contains("zebra") || t.optString("crossing_ref").lowercase() == "zebra" ||
-            (uk && (cr == "uncontrolled" || cr == "marked"))
+        return cr == "zebra" || t.optString("crossing:markings").lowercase().contains("zebra") || t.optString("crossing_ref").lowercase() == "zebra"
     }
 
     fun crossingsNear(p: LL, radiusM: Int = 800): List<Triple<LL, Double, Boolean>> {
@@ -262,10 +264,7 @@ object RouteExtras {
             val t = e.optJSONObject("tags") ?: continue
             val id = e.optLong("id")
             pos[id] = LL(e.getDouble("lat"), e.getDouble("lon"))
-            // fork FR : les balises lumineuses (boules orange) n'existent qu'au Royaume-Uni et en Irlande ; en France un passage
-            // « zebra » d'OpenStreetMap est un passage piéton ordinaire, sans balise (Cédric, 30/11)
-            val beaconLand = Overpass.countryAt(pos[id]!!) in BEACON_LANDS
-            zebra[id] = beaconLand && isZebra(t, true)
+            zebra[id] = isZebra(t) && beaconsAt(pos[id]!!)
         }
         val out = LinkedHashMap<Long, Triple<LL, Double, Boolean>>()
         for (w in ways) {
@@ -321,7 +320,7 @@ object RouteExtras {
                     else if (t.optString("ford") == "yes") pois += RoutePoi("ford", "Ford", pos)
                     else if (t.optString("highway") == "crossing") {
                         val markings = t.optString("crossing:markings")
-                        val crossing = if (isZebra(t, Overpass.countryAt(pos) in BEACON_LANDS)) "zebra" else t.optString("crossing").ifBlank { markings }
+                        val crossing = if (isZebra(t)) "zebra" else t.optString("crossing").ifBlank { markings }
                         pois += RoutePoi("crossing", crossing, pos)
                     }
                     else if (t.has("traffic_calming")) pois += RoutePoi("bump", t.optString("traffic_calming"), pos)

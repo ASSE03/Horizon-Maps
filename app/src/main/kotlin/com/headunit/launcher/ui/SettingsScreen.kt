@@ -92,6 +92,7 @@ import com.headunit.launcher.carSpeedSpot
 import com.headunit.launcher.setCarSpeedSpot
 import com.headunit.launcher.locatorStyle
 import com.headunit.launcher.mapSource
+import com.headunit.launcher.setMapboxToken
 import com.headunit.launcher.mapDetail
 import com.headunit.launcher.setApiKey
 import com.headunit.launcher.Zones
@@ -516,9 +517,10 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
     }
     SGroup("Sur votre itinéraire") {
         SToggle(prefs, "Feux tricolores", "signals", true, if (prefs.b(PreferenceKeys.SIGNALS, true)) "Seulement ceux de votre itinéraire. Actuellement : " + engine.map.signalInfo() else null)
+        if (prefs.b(PreferenceKeys.SIGNALS, true)) SPercent("Taille des feux", "Icônes des feux tricolores plus petites ou plus grandes sur la carte", prefs, PreferenceKeys.LIGHT_SIZE, 40, 150)
         SToggle(prefs, "Icônes des radars et travaux", "hazardicons", true, "Leurs icônes sur la carte. Les alertes sont dans Réglages > Alertes")
         if (prefs.b("hazardicons", true)) SPercent("Taille des radars", "Le badge rouge des radars sur la carte", prefs, PreferenceKeys.CAM_SIZE, 50, 350)
-        SToggle(prefs, "Passages piétons", "zebras", true, "Passages piétons de votre itinéraire peints sur la route, avec balises lumineuses (de près)")
+        SToggle(prefs, "Passages piétons", "zebras", true, "Passages piétons de votre itinéraire peints sur la route (de près)")
         SToggle(prefs, "Panneaux stop", PreferenceKeys.STOP_SIGNS, true, "Stops et cédez-le-passage de votre itinéraire affichés sur la carte, avec un petit signal sonore avant chaque stop (là où OpenStreetMap les connaît)")
         SToggle(prefs, "Caméras de lecture de plaques", PreferenceKeys.ALPR_CAMS, true, "Caméras Flock et autres lecteurs automatiques de plaques recensés sur OpenStreetMap. Affichées sur la carte seulement, sans alerte")
         if (prefs.b("hazardicons", true)) SPercent("Taille des panneaux de danger", "Travaux, fermetures et dangers sur la carte", prefs, PreferenceKeys.HAZ_SIZE, 50, 300)
@@ -1110,7 +1112,7 @@ private fun PlacesSection(engine: NavEngine) {
     if (adding) AddPlaceDialog(engine, null) { adding = false }
     val favRaw = engine.prefs.s(PreferenceKeys.PLACES_FAVOURITES, "")
     val storedFavs = remember(favRaw) { pl.favourites() }
-    var favSortNearest by rememberSaveable { mutableStateOf(false) }
+    var favSortNearest by rememberSaveable { mutableStateOf(engine.prefs.b("favsortnearest", false)) }
     val hereForFavs = engine.fix?.pos
     val favs = remember(storedFavs, favSortNearest, hereForFavs, L.lang) {
         if (favSortNearest && hereForFavs != null) storedFavs.sortedBy { Geo.dist(hereForFavs, it.pos) }
@@ -1124,8 +1126,8 @@ private fun PlacesSection(engine: NavEngine) {
     SGroup("Favoris") {
 
         if (favs.size > 1) SItem("Trier les favoris") {
-            SButton("A–Z", primary = !favSortNearest) { favSortNearest = false }
-            SButton("Le plus proche", primary = favSortNearest) { favSortNearest = true }
+            SButton("A–Z", primary = !favSortNearest) { favSortNearest = false; engine.prefs.put("favsortnearest", false) }
+            SButton("Le plus proche", primary = favSortNearest) { favSortNearest = true; engine.prefs.put("favsortnearest", true) }
         }
         if (favs.isEmpty()) SNote("Aucun favori pour l'instant. Touchez l'étoile d'une destination pour l'ajouter.")
         favs.forEach { f ->
@@ -1552,8 +1554,8 @@ private fun AndroidAutoSection(prefs: Prefs) {
     SGroup {
         SChoice("Fonctionnement au frais", listOf("off" to "Désactivé", "auto" to "Automatique", "always" to "Toujours"), prefs.s(PreferenceKeys.CAR_COOL, "off"),
             "Pour les téléphones qui chauffent : 30 images par seconde, vue 3D adoucie, sans pluie ni lumières. Automatique l'active quand le téléphone signale qu'il chauffe") { prefs.put(PreferenceKeys.CAR_COOL, it) }
-        SToggle(prefs, "Barre de recherche et lieux sur la carte", PreferenceKeys.CAR_MAPUI, true, "Désactivé pour une voiture à molette : toute la carte, avec Rechercher, Domicile et Travail dans Lieux (★)")
-        if (prefs.b(PreferenceKeys.CAR_MAPUI, true)) SChoice("Les masquer après", listOf("30" to "30 s", "60" to "1 min", "120" to "2 min", "300" to "5 min", "0" to "Jamais"),
+        if (com.headunit.launcher.BuildConfig.STORE != "play") SToggle(prefs, "Barre de recherche et lieux sur la carte", PreferenceKeys.CAR_MAPUI, true, "Désactivé pour une voiture à molette : toute la carte, avec Rechercher, Domicile et Travail dans Lieux (★)")
+        if (com.headunit.launcher.BuildConfig.STORE != "play" && prefs.b(PreferenceKeys.CAR_MAPUI, true)) SChoice("Les masquer après", listOf("30" to "30 s", "60" to "1 min", "120" to "2 min", "300" to "5 min", "0" to "Jamais"),
             prefs.s(PreferenceKeys.CAR_MAPUI_HIDE, "0"), "Reviennent quand vous touchez l'écran") { prefs.put(PreferenceKeys.CAR_MAPUI_HIDE, it) }
         SToggle(prefs, "Bouton du son sur la carte", PreferenceKeys.CAR_SOUND_BTN, true, "Son activé / Alertes seulement / Muet, hors navigation. Désactivé laisse plus de place aux Lieux récents ; le même choix est dans les Réglages de la voiture")
     }
@@ -1752,7 +1754,7 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
         SFieldItem("Clé API TomTom", prefs.s(PreferenceKeys.API_KEY, ""), if (BuildConfig.TOMTOM_API_KEY.isNotBlank() && prefs.s(PreferenceKeys.API_KEY, "").isBlank()) "Clé intégrée à l'appli utilisée, sauf si vous en collez une autre" else "Facultatif : la recherche d'adresse la plus précise, et une solution de secours pour les itinéraires et le trafic. Gratuite sur developer.tomtom.com",
             placeholder = "Coller une clé") { prefs.setApiKey(it) }
         SFieldItem("Jeton d'accès Mapbox", prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""), "Utilisez un jeton public actif commençant par pk. (jamais sk.). Si la carte affiche 401, ouvrez account.mapbox.com > Tokens, copiez un jeton actif et vérifiez qu'il a les droits styles:read et fonts:read.",
-            placeholder = "Coller un jeton") { prefs.put(PreferenceKeys.MAPBOX_TOKEN, com.headunit.launcher.MapboxRest.clean(it)) }
+            placeholder = "Coller un jeton") { prefs.setMapboxToken(it) }
     }
     if (engine.hasKey && engine.hasMapbox) SGroup("Itinéraires, recherche et trafic", footer = "Auto utilise Mapbox quand la carte Mapbox est affichée, TomTom sinon. Si celui en cours ne marche plus (limite du jour, clé refusée, panne), l'autre prend le relais tout seul pendant un moment.") {
         SChoice("Utiliser", listOf("auto" to "Auto", "tomtom" to "TomTom", "mapbox" to "Mapbox"), prefs.s(PreferenceKeys.DATAPROV, "auto")) { prefs.put(PreferenceKeys.DATAPROV, it) }

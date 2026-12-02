@@ -5,6 +5,8 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Taille des feux tricolores sur la carte (Réglages › Sur la carte › Sur votre itinéraire).
+- Message quand la localisation du téléphone est désactivée, avec un bouton pour l'activer.
 - Réglages : nouvelle page « L'essentiel » en tête (unités, et raccourcis vers Jour et nuit, Son et voix, Cartes hors ligne, Clés et comptes, Android Auto).
 - Trajet à pied dans l'appli : du parking jusqu'à la destination, et retour à la voiture garée (bouton « À pied »), avec la prochaine direction et la distance restante.
 - Destination envoyée par l'assistant vocal (« Ok Google, va à… ») : le choix de l'itinéraire attend que vous touchiez Démarrer au lieu de partir tout seul.
@@ -195,6 +197,12 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Carte de direction : la distance et la sortie sur la ligne du haut, le numéro de route et la rue en dessous.
+- La flèche reste à sa place et n'est plus cachée par les bandeaux de bouchon et d'incident.
+- Sans jeton Mapbox, la carte n'est jamais vide : TomTom si une clé TomTom est entrée, sinon OpenStreetMap.
+- Le tri des favoris (A–Z ou le plus proche) est retenu.
+- Jour automatique : attend un peu après le lever du soleil.
+- Passages piétons de nouveau dessinés jusqu'à 500 m.
 - Réglages réorganisés : « La voix ne marche pas ? » regroupe le canal audio et les options de la voix ; Satellite passe dans La carte ; Boutons de la carte dans Sur la carte ; Couleur de la carte de direction dans Carte de direction ; installation Android Auto dans la page Android Auto ; raccourcis « Autoradio lent ? » dans Performances.
 - Luminosité de nuit : démarre plus claire (affichée 100 %).
 - Android Auto : la limitation change plus tôt sur l'écran de la voiture.
@@ -390,6 +398,9 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Réglages allégés : plus de rubrique de don, ni de proposition de don à l'ouverture.
 
 ### Corrigé
+- Heure d'arrivée qui comptait deux fois un bouchon.
+- Cadre trop grand pour l'arrêt carburant ou recharge dans l'aperçu de l'itinéraire.
+- Symbole du rond-point gardé pendant qu'on est dedans.
 - Boules orange sur poteaux rayés aux passages piétons : ce sont des balises anglaises, elles ne s'affichent plus en France (seulement au Royaume-Uni et en Irlande).
 - Radar non annoncé au retour : après un aller-retour de moins de 10 minutes, le radar est de nouveau annoncé dans l'autre sens.
 - Textes encore en anglais (hors cartes téléchargées, prévisions « Today »).

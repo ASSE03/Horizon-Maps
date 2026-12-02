@@ -108,6 +108,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.headunit.launcher.Geo
 import com.headunit.launcher.NavEngine
 import com.headunit.launcher.Place
+import com.headunit.launcher.setMapboxToken
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
@@ -679,7 +680,7 @@ fun FuelSuggestionRow(engine: NavEngine) {
         Text(if (engine.prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV") "Arrêt recharge" else "Arrêt carburant", color = Good, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Text(
             n.place.name + " · dans " + Geo.fmtDist(n.dist, engine.imperial) + (if (n.price != null) " · " + com.headunit.launcher.fmtFuelPrice(n.price, n.unit) else "") + (if (n.detourMin >= 0) " · +${n.detourMin} min" else "") + (if (n.extra.startsWith("arrivée")) " · " + n.extra else ""),
-            color = c.text, fontSize = 13.sp, maxLines = 5, overflow = TextOverflow.Ellipsis,
+            color = c.text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).widthIn(max = 420.dp),
         )
         Row(Modifier.align(Alignment.End)) {
             Pill("Ajouter une étape", false, { engine.addChargeStop(n); engine.fuelSuggestion = null })
@@ -1066,7 +1067,7 @@ fun MapboxKeyDialog(prefs: com.headunit.launcher.Prefs, refused: Boolean = false
                 t.isEmpty() -> Text("Sans lui la carte reste vide, mais itinéraires et recherche fonctionnent avec votre pack hors ligne.", color = c.sub, fontSize = 13.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill("Enregistrer", true, { if (t.isNotEmpty() && !t.startsWith("sk.")) { prefs.put(PreferenceKeys.MAPBOX_TOKEN, t); onClose() } })
+                Pill("Enregistrer", true, { if (t.isNotEmpty() && !t.startsWith("sk.")) { prefs.setMapboxToken(t); onClose() } })
                 Pill("Plus tard", false, onClose)
             }
         }
