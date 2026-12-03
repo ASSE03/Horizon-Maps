@@ -5,6 +5,11 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- À pied ou à vélo vers n'importe quel lieu : boutons À pied et Vélo sur la fiche du lieu et dans le choix de l'itinéraire, avec indications vocales (réglable dans Son et voix › Instructions).
+- Jour et nuit : un choix « Crépuscule » (aussi dans le menu rapide de la carte et sur Android Auto).
+- Radars feu rouge d'OpenStreetMap, annoncés « Radar feu rouge ».
+- Ville ou quartier après le nom de la rue (Réglages › En conduisant, désactivé par défaut, utilise le jeton Mapbox).
+- Import Google Maps : choisir le groupe de destination ; bouton « Dégrouper » dans Vos lieux.
 - Taille des feux tricolores sur la carte (Réglages › Sur la carte › Sur votre itinéraire).
 - Message quand la localisation du téléphone est désactivée, avec un bouton pour l'activer.
 - Réglages : nouvelle page « L'essentiel » en tête (unités, et raccourcis vers Jour et nuit, Son et voix, Cartes hors ligne, Clés et comptes, Android Auto).
@@ -197,6 +202,11 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Android Auto : vitesse calculée quand le GPS de la voiture n'en envoie pas (la flèche ne prend plus de retard) ; plus rapide au démarrage.
+- Android Auto : un itinéraire plus rapide se propose avec les boutons Changer / Garder.
+- Les cartes suivent la lumière de l'aube et du crépuscule ; écran conducteur jour/nuit.
+- L'écran reste allumé pendant le survol de l'itinéraire.
+- Compteur : les chiffres restent dans l'anneau avec un grand texte.
 - Carte de direction : la distance et la sortie sur la ligne du haut, le numéro de route et la rue en dessous.
 - La flèche reste à sa place et n'est plus cachée par les bandeaux de bouchon et d'incident.
 - Sans jeton Mapbox, la carte n'est jamais vide : TomTom si une clé TomTom est entrée, sinon OpenStreetMap.

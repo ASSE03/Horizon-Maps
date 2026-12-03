@@ -50,6 +50,8 @@ internal object PreferenceKeys {
     /** One-time migration marker for the 85%-based UI scale baseline. */
     const val UI_SCALE_BASELINE_V2 = "uiscalebaselinev2"
     const val SOUND_MODE = "soundmode"
+    /** Spoken turns on a walk or ride (on by default). */
+    const val WALK_VOICE = "walkvoice"
     const val FUEL_TYPE = "fueltype"
     const val PACK_REGION = "packregion"
     const val ETA_NUMBER = "etanum"
@@ -276,6 +278,8 @@ internal object PreferenceKeys {
     const val LIMITEST = "limitest"
     /** Show speed limits at all (Settings › Screen & sizes › Speed display); off hides the sign, the over-the-limit warnings and the signs on the map. */
     const val SHOW_LIMITS = "showlimits"
+    /** Where the speed limit sign's figure comes from: "auto" (as before), "mapbox" or "tomtom" (#527, #562). */
+    const val LIMIT_SOURCE = "limitsrc"
     const val LIVECARD = "livecard"
     const val MAPFAST = "mapfast"
     const val MAPSPEED = "mapspeed"
@@ -524,6 +528,8 @@ internal object PreferenceKeys {
     const val AVOID_TOLL_COUNTRIES = "avoid_toll_cc"
     /** Also show a route without tolls when the fastest one has them (Luís Pedro Antunes). On unless switched off. */
     const val OFFER_NO_TOLL = "offernotoll"
+    /** The town or district after the road name under the arrow, looked up online from Mapbox (GitHub #513). Off unless switched on. */
+    const val ROAD_AREA = "roadarea"
     const val ROAD_NAME_SIZE = "roadnamesize"
     const val CAR_ROAD_NAME_SIZE = "carroadnamesize"
     const val CAR_MODEL = "carmodel"

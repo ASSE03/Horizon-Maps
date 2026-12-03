@@ -4,6 +4,38 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+### Improved
+- Walk or cycle to any place: the route choice now has Walk and Cycle buttons beside Start. Tap one and it grows into the start bar, and the walking route (in blue) or cycling route (in green) shows on the map with its time and distance. It starts when you tap it, with no countdown. A place's card has Walk and Cycle buttons too, with about how long each takes. On the way the voice says each turn as you come to it (switch this off in Settings > Sound & voice > Walking and cycling directions), and the screen stays on. No key is needed: without a Mapbox or TomTom key (or if they can't find a way) the route comes from OpenStreetMap's free walking and cycling services, which are sent where you are and where you're going. On the phone only: head units and Android Auto keep Start navigation as before
+- Walking: the turn card also shows the turn after next when it comes soon after ("Then ↰ in 80 ft"), the time left follows your own walking pace once you have walked a couple of minutes, the map is flatter so the streets and your line are easier to read, and End is red
+
+### Fixed
+- Walking: the walk line is blue (it was the pink of a GPX track), the search bar is hidden while you walk like it is on a route so the turn card no longer sits on top of it, and the Re-centre button now sits above the card at the bottom instead of under it. It only shows when you have moved or zoomed the map away, and tapping it keeps the walk's close zoom
+
+## 1.0.1130 — 3 Dec 2026
+
+### Improved
+- Speed limits: choose where they come from in Settings > Screen & sizes > Speed display > Speed limit source. Auto works as before; pick Mapbox or TomTom to use that one whether or not you're following a route, so the sign no longer changes when you start navigating. Where it has no limit for the road, OpenStreetMap fills in. The Google Play edition offers Auto and TomTom (thanks to marcpapi-dotcom, #527, #562)
+- Day and night: a new Dusk choice keeps the map in the soft evening light all the time, with the cards dark to match. It's in Settings > Map > Day and night, and in the car screen's own Day and night setting (thanks to karthikeyansr-lgtm, #559)
+- Your places: when you import from Google Maps you now choose where the places go: straight into Your places, a Google Maps folder, or a folder you name. Each folder also has an Ungroup button that takes its places out and keeps them (thanks to usamac, #542)
+- Road name: optionally show the town or district after the street name under your arrow, for streets that run through more than one town. It is left off while it can't be checked, so it never shows the wrong town. Switch it on in Settings > While driving; it needs your Mapbox key (thanks to desko1973, #513)
+- Cameras: red-light cameras mapped on OpenStreetMap (either way they can be mapped there) now get warnings ("Red-light camera ahead") and a red camera badge with a small traffic light on it, so you can tell them from speed cameras (thanks to scaccale-blip, #529)
+- Android Auto: traffic lights and the faster-route cards on the map are about 30% larger, so they are easier to read (thanks to Dotancom, #517)
+- Screen & sizes and Android Auto settings: a small picture of the screen stays at the top and changes as you move the card and speedometer sizes and positions (thanks to desko1973, #533, #534)
+
+### Fixed
+- Android Auto: in full screen, Android Auto's own zoom and re-centre buttons should come back again when you turn a car's rotary knob or tap the map, instead of staying hidden after a few seconds (thanks to corocota1975 and joebGer19, #521, #455)
+- Day / night: in Auto, the screen's cards, search bar and buttons now go dark together with the map in the dusk and dawn light, instead of staying white on a dark map. On head units, Auto also switches to day about 45 minutes after sunrise and to night a few minutes after sunset (thanks to Dixet, #523)
+- Google Maps import: places from the newer Google export (which keeps the name and position in a different place in the file) are now found and imported. Places the file has no position for are left out, instead of being put in the wrong spot (thanks to Lifeofmikey, #545)
+- Driver's display: the map behind the steering wheel now follows the same day / night as the main car screen (including your Day, Night, phone or sun setting), instead of staying dark all day (thanks to joel941703-hash, #553, #524)
+- Faster route on Android Auto: when the voice says a faster route is available, the car screen now shows the Switch and Keep buttons too (thanks to zaheerhakim, #525)
+- Trip card on Android Auto: the time, arrival and distance no longer run into each other (thanks to choquettecarl-cmd, #507)
+- Trip card on Android Auto: time left, arrival time and distance keep a clear gap between them on every screen size (#554)
+- Settings: the screen now fills the whole display, behind the camera notch, instead of leaving a black bar (thanks to karthikeyansr-lgtm, #519)
+- Road name: it steps out of the way when the lane sign or a traffic light is drawn over it (thanks to karthikeyansr-lgtm, #557)
+- Android Auto: on cars whose GPS sends no speed, your arrow no longer falls behind you while following a route, and the speedometer shows your speed instead of 0. Problem reports now say how the car sends its position (thanks to SonicBjork and ajg0001, #530, #531)
+- Fly over route: the phone's screen no longer switches off part way through the flight (thanks to karthikeyansr-lgtm, #560)
+- Speedometer: with a larger text size, the speed and km/h no longer spill out of the circle. Make the speedometer bigger with its own size setting instead (thanks to Dotancom, #517)
+
 ## 1.0.1117 — 1 Dec 2026
 
 - Small fixes and improvements

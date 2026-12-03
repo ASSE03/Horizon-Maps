@@ -494,9 +494,54 @@ object Overpass {
         return t.toDoubleOrNull()?.let { ((it % 360.0) + 360.0) % 360.0 }
     }
 
+    /** Cameras that check traffic lights (enforcement=traffic_signals), by [camKey]: drawn and announced as red-light cameras (GitHub #529). */
+    val redLight: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    fun isRedLight(p: LL) = camKey(p) in redLight
+
     private fun noteDir(p: LL, tags: JSONObject?) {
+        if (tags?.optString("enforcement") == "traffic_signals") redLight.add(camKey(p))
         val d = parseDir(tags?.optString("direction")?.ifBlank { null } ?: tags?.optString("camera:direction"))
         if (d != null) camDir[camKey(p)] = d
+    }
+
+    /**
+     * Most red-light cameras on OpenStreetMap are an enforcement relation (type=enforcement, enforcement=traffic_signals) whose
+     * "device" member is the camera, rather than a tag on the camera itself (GitHub #529). This query part finds those relations in
+     * [area] (an Overpass filter such as "(around:500,52.1,4.3)") and their cameras; with [redLightIds] the results are told apart.
+     */
+    private fun redLightRels(area: String) =
+        "rel$area[\"type\"=\"enforcement\"][\"enforcement\"=\"traffic_signals\"]->.rl;.rl out;node(r.rl:\"device\");out;"
+
+    /** The node ids that red-light relations in [els] name as their camera. */
+    private fun redLightIds(els: org.json.JSONArray): Set<Long> {
+        val ids = HashSet<Long>()
+        for (i in 0 until els.length()) {
+            val e = els.optJSONObject(i) ?: continue
+            if (e.optString("type") != "relation") continue
+            val m = e.optJSONArray("members") ?: continue
+            for (j in 0 until m.length()) {
+                val x = m.optJSONObject(j) ?: continue
+                if (x.optString("type") == "node" && x.optString("role") == "device") ids += x.optLong("ref")
+            }
+        }
+        return ids
+    }
+
+    /** The cameras in [els] (nodes with a position), noting each one's direction and whether it is a red-light camera. */
+    private fun cameraNodes(els: org.json.JSONArray): List<LL> {
+        val red = redLightIds(els)
+        val seen = HashSet<Long>()
+        val out = ArrayList<LL>()
+        for (i in 0 until els.length()) {
+            val e = els.optJSONObject(i) ?: continue
+            if (!e.has("lat") || !e.has("lon")) continue
+            if (e.has("id") && !seen.add(e.optLong("id"))) continue
+            val p = LL(e.getDouble("lat"), e.getDouble("lon"))
+            if (e.optLong("id", -1L) in red) redLight.add(camKey(p))
+            noteDir(p, e.optJSONObject("tags"))
+            out += p
+        }
+        return out
     }
 
     /** Big background searches (along the route) go one at a time, so they don't crowd out the quick ones or get the app refused. */
@@ -505,15 +550,26 @@ object Overpass {
     /** Traffic lights and speed cameras within [radius] metres of the line through [pts], in one request. Throws on failure. */
     fun routeFeatures(pts: List<LL>, radius: Int): Pair<List<LL>, List<LL>> {
         val line = pts.joinToString(",") { String.format(java.util.Locale.US, "%.6f,%.6f", it.lat, it.lon) }
-        val q = "[out:json][timeout:25];(node(around:$radius,$line)[\"highway\"=\"traffic_signals\"];node(around:$radius,$line)[\"highway\"=\"speed_camera\"];);out 3000;"
+        val q = "[out:json][timeout:25];(node(around:$radius,$line)[\"highway\"=\"traffic_signals\"];node(around:$radius,$line)[\"highway\"=\"speed_camera\"];node(around:$radius,$line)[\"enforcement\"=\"traffic_signals\"];);out 3000;${redLightRels("(around:$radius,$line)")}"
         bgGate.acquire()
         val els = try { run(q, 12000, 35000) } finally { bgGate.release() }
         val sig = ArrayList<LL>(); val cam = ArrayList<LL>()
+        val red = redLightIds(els)
+        val seen = HashSet<Long>()
         for (i in 0 until els.length()) {
             val e = els.getJSONObject(i)
             if (!e.has("lat") || !e.has("lon")) continue
+            if (e.has("id") && !seen.add(e.optLong("id"))) continue
             val p = LL(e.getDouble("lat"), e.getDouble("lon"))
-            if (e.optJSONObject("tags")?.optString("highway") == "speed_camera") { cam += p; noteDir(p, e.optJSONObject("tags")) } else sig += p
+            val tags = e.optJSONObject("tags")
+            val hw = tags?.optString("highway")
+            // (red-light cameras are mapped as enforcement=traffic_signals on the camera or traffic light itself, or as the camera of
+            // an enforcement relation, GitHub #529)
+            val relCam = e.optLong("id", -1L) in red
+            if (relCam) redLight.add(camKey(p))
+            val redLight = tags?.optString("enforcement") == "traffic_signals"
+            if (hw == "speed_camera" || redLight || relCam) { cam += p; noteDir(p, tags) }
+            if (hw == "traffic_signals") sig += p
         }
         return sig to cam
     }
@@ -523,7 +579,7 @@ object Overpass {
     @Volatile var camNote = ""
 
     fun cameras(p: LL, radius: Int): List<LL>? = try {
-        val q = "[out:json][timeout:15];node(around:$radius,${p.lat},${p.lon})[\"highway\"=\"speed_camera\"];out;"
+        val q = "[out:json][timeout:15];(node(around:$radius,${p.lat},${p.lon})[\"highway\"=\"speed_camera\"];node(around:$radius,${p.lat},${p.lon})[\"enforcement\"=\"traffic_signals\"];);out;${redLightRels("(around:$radius,${p.lat},${p.lon})")}"
         var els = run(q, 10000, 20000)
         camNote = "${lastNote} : ${els.length()}"
         // fork FR : un serveur de secours a répondu « aucun radar » là où il y en a : on redemande aux autres serveurs
@@ -533,10 +589,7 @@ object Overpass {
             try { val e2 = run(q, 10000, 20000, endpoints.size - 1); camNote += " puis ${lastNote} : ${e2.length()}"; if (e2.length() > 0) els = e2 else preferred = was }
             catch (e: Exception) { preferred = was; camNote += " puis échec" }
         }
-        (0 until els.length()).mapNotNull {
-            val e = els.getJSONObject(it)
-            if (e.has("lat") && e.has("lon")) LL(e.getDouble("lat"), e.getDouble("lon")).also { c -> noteDir(c, e.optJSONObject("tags")) } else null
-        }
+        cameraNodes(els)
     } catch (e: Exception) { null }
 
     /**
@@ -556,11 +609,8 @@ object Overpass {
 
     /** Speed cameras inside a bounding box (used to find the ones along a route). */
     fun camerasIn(minLat: Double, minLon: Double, maxLat: Double, maxLon: Double): List<LL> = try {
-        val els = run("[out:json][timeout:15];node($minLat,$minLon,$maxLat,$maxLon)[\"highway\"=\"speed_camera\"];out;")
-        (0 until els.length()).mapNotNull {
-            val e = els.getJSONObject(it)
-            if (e.has("lat") && e.has("lon")) LL(e.getDouble("lat"), e.getDouble("lon")) else null
-        }
+        val els = run("[out:json][timeout:15];(node($minLat,$minLon,$maxLat,$maxLon)[\"highway\"=\"speed_camera\"];node($minLat,$minLon,$maxLat,$maxLon)[\"enforcement\"=\"traffic_signals\"];);out;${redLightRels("($minLat,$minLon,$maxLat,$maxLon)")}")
+        cameraNodes(els)
     } catch (e: Exception) { emptyList() }
 
     /** OpenStreetMap filter for each kind of place that can be searched for nearby or along the route. */

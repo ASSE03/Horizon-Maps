@@ -271,6 +271,8 @@ class CarNavSession : Session() {
     private fun carDark(): Boolean = when (Prefs(carContext.applicationContext).s(PreferenceKeys.CARTHEME, "sun")) {
         "day" -> false
         "night" -> true
+        // (the evening light all the time, #559: the cards and buttons dark to match)
+        "dusk" -> true
         "phone" -> phoneDark()
         // sunrise and sunset where you are: for cars that go dark whenever the headlights are on, even by day (GitHub #140)
         "sun" -> sunDark() ?: carContext.isDarkMode
@@ -330,6 +332,7 @@ class CarNavSession : Session() {
     private fun applyThemeNow() {
         val d = carDark()
         appliedDark = d
+        ClusterLink.dark = d
         holder.engine?.applyStyle(d)
         if (::surface.isInitialized) surface.dark.value = d
     }
@@ -393,7 +396,7 @@ class CarNavSession : Session() {
                 pendingNavWait?.interrupt()
                 pendingNavWait = null
                 // unplugged: the car's engine stops, but a trip the phone is also following carries on there (with its voice back)
-                if (ClusterLink.engine === holder.engine) ClusterLink.engine = null
+                if (ClusterLink.engine === holder.engine) { ClusterLink.engine = null; ClusterLink.dark = null }
                 // (switched off close to the destination: you've arrived, so the trip ends here and on the phone too)
                 try { holder.engine?.let { if (it.closeToEnd()) it.endRoute() } } catch (e: Exception) { }
                 try { holder.engine?.shutdown() } catch (e: Exception) { }
@@ -1769,9 +1772,9 @@ class CarSettingsScreen(carContext: CarContext, private val holder: CarHolder, p
             .setOnClickListener { if (e != null) e.toggleNorthUp() else prefs.put(PreferenceKeys.NORTH_UP_CAR, !nu); invalidate() }.build()
         val th = prefs.s(PreferenceKeys.CARTHEME, "sun")
         rows += Row.Builder().setTitle("Jour et nuit")
-            .addText(L.t(when (th) { "day" -> "Always day"; "night" -> "Always night"; "phone" -> "Same as your phone"; "sun" -> "Sun times"; else -> "Follows the car" }))
+            .addText(L.t(when (th) { "day" -> "Always day"; "night" -> "Always night"; "dusk" -> "Always dusk"; "phone" -> "Same as your phone"; "sun" -> "Sun times"; else -> "Follows the car" }))
             .setOnClickListener {
-                prefs.put(PreferenceKeys.CARTHEME, when (th) { "car" -> "sun"; "sun" -> "phone"; "phone" -> "day"; "day" -> "night"; else -> "car" })
+                prefs.put(PreferenceKeys.CARTHEME, when (th) { "car" -> "sun"; "sun" -> "phone"; "phone" -> "day"; "day" -> "night"; "night" -> "dusk"; else -> "car" })
                 onTheme(); invalidate()
             }.build()
         val satOn = prefs.b(PreferenceKeys.SATELLITE, false)

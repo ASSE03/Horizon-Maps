@@ -128,7 +128,7 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             }
                         }
                         item {
-                            SetChoice("st-theme", "Jour et nuit", listOf("car" to "Voiture", "sun" to "Soleil", "phone" to "Téléphone", "day" to "Jour", "night" to "Nuit"),
+                            SetChoice("st-theme", "Jour et nuit", listOf("car" to "Voiture", "sun" to "Soleil", "phone" to "Téléphone", "day" to "Jour", "night" to "Nuit", "dusk" to "Crépuscule"),
                                 prefs.s(PreferenceKeys.CARTHEME, "sun")) { prefs.put(PreferenceKeys.CARTHEME, it); actions.themeChanged() }
                         }
                         item { SetSwitch("st-cams", "Radars", "Afficher et avertir", prefs.b("cameras", true)) { prefs.put("cameras", it) } }

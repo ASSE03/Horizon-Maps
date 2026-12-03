@@ -1318,6 +1318,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** Settings > Map > Traffic light size (1 = 100%): the flat badge and the 3D light on the map. */
     private var lightScale = 1.0
+    // on the car screen the traffic lights and the faster-route cards are drawn about 30% larger: they were too small to read (GitHub #517)
+    private val carBoost: Double get() = if (onCar) 1.3 else 1.0
     fun setLightSize(pct: Int) {
         val v = pct.coerceIn(40, 150) / 100.0
         if (v == lightScale) return
@@ -1326,7 +1328,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         sizeFurniture()
         refreshSigns()
     }
-    private fun sigSize() = Furniture.sizeAt(Furniture.SIGNAL_SIZE, try { mbMap.cameraState.zoom } catch (e: Throwable) { 16.0 }) * lightScale
+    private fun sigSize() = Furniture.sizeAt(Furniture.SIGNAL_SIZE, try { mbMap.cameraState.zoom } catch (e: Throwable) { 16.0 }) * lightScale * carBoost
     private fun lampSize() = Furniture.sizeAt(Furniture.LAMP_SIZE, try { mbMap.cameraState.zoom } catch (e: Throwable) { 16.0 })
     private var furnZoom = -1.0
 
@@ -1342,7 +1344,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val furnCamIds = arrayOf("dl-cam-model", "dl-avgcam-model")
         val furnLampIds = arrayOf("dl-lamp-post", "dl-lamp-light")
         val s0 = Furniture.sizeAt(Furniture.SIGNAL_SIZE, z); val cv = Value(listOf(Value(s0), Value(s0), Value(s0)))
-        val s = s0 * lightScale; val sv = Value(listOf(Value(s), Value(s), Value(s)))
+        val s = s0 * lightScale * carBoost; val sv = Value(listOf(Value(s), Value(s), Value(s)))
         val l = Furniture.sizeAt(Furniture.LAMP_SIZE, z); val lv = Value(listOf(Value(l), Value(l), Value(l)))
         try {
             for (id in furnSigIds) if (st.styleLayerExists(id)) st.setStyleLayerProperty(id, "model-scale", sv)
@@ -2146,7 +2148,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                             src("dl-lamps")?.featureCollection(FeatureCollection.fromFeatures(posts))
                             if (night) src("dl-lamp-pools")?.featureCollection(FeatureCollection.fromFeatures(pools))
                         }
-                        if (wantLights) src("dl-signals-near")?.featureCollection(FeatureCollection.fromFeatures(lights))
+                        if (wantLights) {
+                            src("dl-signals-near")?.featureCollection(FeatureCollection.fromFeatures(lights))
+                            nearLightPts = lights.mapNotNull { f -> (f.geometry() as? Point)?.let { LL(it.latitude(), it.longitude()) } }
+                        }
                     }
                 } catch (e: Throwable) {
                     lampStage = "erreur : ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)
@@ -2847,7 +2852,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // a GPX track you're looking at or driving (GitHub #153): pink, under the routes, with its start (green) and end (red)
         addS(st, GeoJsonSource.Builder("dl-track").featureCollection(trackFeatures()).build())
         addL(st, ln("dl-track-line", "dl-track").filter(Expression.eq(Expression.geometryType(), Expression.literal("LineString")))
-            .lineColor("#D4537E").lineWidth(zoomed(1.5, 8 to 3.0, 14 to 6.0, 18 to 12.0)).lineOpacity(if (trackFaint) 0.45 else 0.9))
+            .lineColor(trackColor()).lineWidth(zoomed(1.5, 8 to 3.0, 14 to 6.0, 18 to 12.0)).lineOpacity(if (trackFaint) 0.45 else 0.9))
         addL(st, CircleLayer("dl-track-ends", "dl-track").inSlot(MID).filter(Expression.eq(Expression.geometryType(), Expression.literal("Point")))
             .circleRadius(7.0).circleStrokeWidth(2.0).circleStrokeColor("#FFFFFF").circleEmissiveStrength(1.0)
             .circleColor(Expression.fromRaw("[\"case\",[\"==\",[\"get\",\"end\"],1],\"#E24B4A\",\"#1D9E75\"]")))
@@ -2947,10 +2952,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconImage("dl-signal").iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
             // (a tall, narrow picture: a bit narrower than the round signs, so it isn't taller than them by much)
-            .iconSize(sized("dl-signals") { signSize("dl-signal", 16.0 * lightScale, routeMin = lightScale >= 1.0) })
+            .iconSize(sized("dl-signals") { signSize("dl-signal", 16.0 * lightScale * carBoost, routeMin = lightScale >= 1.0) })
             .iconAnchor(IconAnchor.BOTTOM))
         // speed cameras, roadworks and closures on the route
         for ((kind, nm) in hazardNames.withIndex()) addImg(st, nm, hazardBitmap(kind))
+        addImg(st, "dl-hz-camrl", cameraBitmap(true))
         // every speed camera around you, route or not: a small camera badge on the road (the route's own ones sit on top, bigger)
         // number-plate (ALPR) cameras such as Flock's, when switched on: a purple eye badge, so it's never taken for a speed camera
         addImg(st, "dl-alpr", alprBitmap())
@@ -2981,7 +2987,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconOffset(listOf(0.0, -46.0)).iconEmissiveStrength(1.0)
             .iconSize(zoomed(1.0, 10 to 0.25, 14 to 0.4, 17 to 0.6)))
         addL(st, SymbolLayer("dl-cams", "dl-cams")
-            .iconImage("dl-hz-cam").iconAllowOverlap(true).iconIgnorePlacement(true)
+            .iconImage(Expression.switchCase(Expression.eq(Expression.get("rl"), lit(1)), Expression.literal("dl-hz-camrl"), Expression.literal("dl-hz-cam")))
+            .iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
             .iconSize(sized("dl-cams") { camsSize() }))
         addL(st, SymbolLayer("dl-hazards", "dl-hazards")
@@ -3062,7 +3069,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT)
             // (sized with the screen like the other signs: 46 of the app's own units tall at close zoom, about 30% smaller than it was,
             // and the picture is 130 units tall at full size; joel941703-hash, #444)
-            .iconSize(sized("dl-live-bub") { zoomed(1.0, 9 to 46.0 * 0.9 * kEff / 130.0, 14 to 46.0 * kEff / 130.0, 18 to 46.0 * 1.12 * kEff / 130.0) }))
+            .iconSize(sized("dl-live-bub") { zoomed(1.0, 9 to 46.0 * 0.9 * kEff * carBoost / 130.0, 14 to 46.0 * kEff * carBoost / 130.0, 18 to 46.0 * 1.12 * kEff * carBoost / 130.0) }))
         // "See all locations": a dotted line from you to the one picked, and every branch as its logo with the drive time
         addL(st, LineLayer("dl-chain-line", "dl-chain-line").lineColor("#4C8DFF").lineWidth(5.0).lineOpacity(0.9)
             .lineCap(LineCap.ROUND).lineDasharray(listOf(0.1, 2.2)).lineEmissiveStrength(1.0))
@@ -3431,6 +3438,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var trackPts: List<LL> = emptyList()
     /** Fainter while you drive it, so your route line on top reads first. */
     private var trackFaint = false
+    /** The line is a walk (blue), not a GPX track (pink). */
+    private var trackWalk = false
+    private var trackBike = false
+    private fun trackColor(): String = if (trackWalk && trackBike) "#1D9E75" else if (trackWalk) "#2E7CF6" else "#D4537E"
 
     private fun trackFeatures(): FeatureCollection {
         val p = trackPts
@@ -3441,12 +3452,16 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     /** Shows a GPX track on the map (empty to take it away); [faint] while it's being driven. */
-    fun setTrack(pts: List<LL>, faint: Boolean = false) {
+    /** The line of a GPX track (pink), a walk ([walk]: blue) or a ride ([bike]: green). */
+    fun setTrack(pts: List<LL>, faint: Boolean = false, walk: Boolean = false, bike: Boolean = false) {
         main0.post {
             try {
-                trackPts = pts; trackFaint = faint
+                trackPts = pts; trackFaint = faint; trackWalk = walk; trackBike = bike
                 src("dl-track")?.featureCollection(trackFeatures())
-                style?.let { st -> if (st.styleLayerExists("dl-track-line")) st.setStyleLayerProperty("dl-track-line", "line-opacity", Value.valueOf(if (faint) 0.45 else 0.9)) }
+                style?.let { st -> if (st.styleLayerExists("dl-track-line")) {
+                    st.setStyleLayerProperty("dl-track-line", "line-opacity", Value.valueOf(if (faint) 0.45 else 0.9))
+                    st.setStyleLayerProperty("dl-track-line", "line-color", Value.valueOf(trackColor()))
+                } }
             } catch (e: Throwable) { }
         }
     }
@@ -3752,7 +3767,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun pushCams() {
         val s = src("dl-cams") ?: return
         try { s.featureCollection(FeatureCollection.fromFeatures(cams.map { c ->
-            Feature.fromGeometry(Point.fromLngLat(c.lon, c.lat)).also { f -> Overpass.camDir[Overpass.camKey(c)]?.let { f.addNumberProperty("dir", it) } }
+            Feature.fromGeometry(Point.fromLngLat(c.lon, c.lat)).also { f -> Overpass.camDir[Overpass.camKey(c)]?.let { f.addNumberProperty("dir", it) }; if (Overpass.isRedLight(c)) f.addNumberProperty("rl", 1) }
         })) } catch (e: Exception) { }
         // the 3D cameras face you (turned towards where you are now), standing at the left kerb
         val m = src("dl-cams-m") ?: return
@@ -3836,7 +3851,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val before = camDetail()
         camScale = v
         val st = style ?: return
-        if (camDetail() != before) addImg(st, "dl-hz-cam", cameraBitmap())
+        if (camDetail() != before) { addImg(st, "dl-hz-cam", cameraBitmap()); addImg(st, "dl-hz-camrl", cameraBitmap(true)) }
         try { if (st.styleLayerExists("dl-cams")) (layer("dl-cams") as? SymbolLayer)?.iconSize(camsSize()) } catch (e: Throwable) { }
         pushHazards()
     }
@@ -3875,7 +3890,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      * The speed camera badge: a solid red disc with a thick white ring, a thin dark rim round the outside and a white camera, so it
      * stands out on any map colour, day or night. Drawn larger than the other badges (it shows bigger on the map).
      */
-    private fun cameraBitmap(): Bitmap {
+    private fun cameraBitmap(redLight: Boolean = false): Bitmap {
         val n = 136
         // drawn with extra pixels when the size setting makes it big (the same size on the map, but sharp rather than blurry)
         val k = camDetail()
@@ -3899,6 +3914,16 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         c.drawRoundRect(android.graphics.RectF(cx - 11f, cx - 23f, cx + 11f, cx - 11f), 4f, 4f, white)
         c.drawCircle(cx, cx + 4f, 12f, p(0xFFD0101E.toInt()))
         c.drawCircle(cx, cx + 4f, 6.5f, white)
+        if (redLight) {
+            // a small traffic light overlapping the camera's lower right, so a red-light camera can be told from a speed camera
+            val box = android.graphics.RectF(cx + 12f, cx - 2f, cx + 44f, cx + 56f)
+            c.drawRoundRect(android.graphics.RectF(box).apply { inset(-3f, -3f) }, 11f, 11f, p(0xFFFFFFFF.toInt()))
+            c.drawRoundRect(box, 9f, 9f, p(0xFF1A1A1A.toInt()))
+            val lx = box.centerX()
+            c.drawCircle(lx, box.top + 11f, 7f, p(0xFFFF3B30.toInt()))
+            c.drawCircle(lx, box.centerY(), 7f, p(0xFF6B5A12.toInt()))
+            c.drawCircle(lx, box.bottom - 11f, 7f, p(0xFF14502A.toInt()))
+        }
         return bmp
     }
 
@@ -5104,6 +5129,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                         else if (locatorStyle != "flat" && bmp != null) drawnBelowCentre(bmp) * spriteSize() * (if (locatorStyle == "car") 0.4f else 1f)
                         else flatArrow?.let { drawnBelowCentre(it) * (if (theme == "immersive") 0.25f else 0.625f) * arrowScale * Math.cos(Math.toRadians(tilt)).toFloat() } ?: 0f
             roadView.translationY = pt.y + maxOf(discHalf, below) + 3f * dens
+            // the lane sign and the traffic lights go in front of the road name: while one is over it, the name steps aside (#557)
+            // (faded rather than switched, and only when the answer changes, so it doesn't blink as a light comes and goes at the edge)
+            val roadHide = signOverRoadName(p, roadView.translationX, roadView.translationY, rw, rh, dens)
+            if (roadHide != roadHidden) { roadHidden = roadHide; roadView.animate().cancel(); roadView.animate().alpha(if (roadHide) 0f else 1f).setDuration(180L).start() }
             if (roadView.visibility != android.view.View.VISIBLE) roadView.visibility = android.view.View.VISIBLE
         }
         if (modelOn) { gone(v); moveModel(); return }
@@ -5284,6 +5313,23 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (h == roadNameHidden) return
         roadNameHidden = h
         main0.post { try { placeLocator() } catch (e: Throwable) { } }
+    }
+
+    @Volatile private var nearLightPts: List<LL> = emptyList()
+    /** The road name is faded out for a sign or light over it (see [signOverRoadName]). */
+    private var roadHidden = false
+
+    /** True when the lane sign or a traffic light is drawn over the road name pill (only those close to you are measured: this runs as the map moves). */
+    private fun signOverRoadName(me: LL, x: Float, y: Float, w: Int, h: Int, dens: Float): Boolean {
+        val pad = 22f * dens
+        fun over(at: LL?): Boolean {
+            if (at == null || Geo.dist(me, at) > 90.0) return false
+            val q = try { mbMap.pixelForCoordinate(Point.fromLngLat(at.lon, at.lat)) } catch (e: Throwable) { return false }
+            return q.x >= x - pad && q.x <= x + w + pad && q.y >= y - pad && q.y <= y + h + pad
+        }
+        if (over(signAt)) return true
+        for (l in nearLightPts) if (over(l)) return true
+        return false
     }
 
     /** Shows the name of the road you are on in a small pill under the locator (empty hides it). */

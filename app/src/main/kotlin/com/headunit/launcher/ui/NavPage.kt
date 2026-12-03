@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -146,14 +147,14 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
     val progress = remember { Animatable(0f) }
     // planning an arrive-by trip (or having the picker open) stops the countdown: you are not leaving now
     var arriveBy by remember { mutableStateOf(false) }
-    val hold = arriveBy || engine.pickDemoStart || engine.voiceHold || engine.flyingOver || engine.planned?.dest?.let { p -> engine.dest?.let { d -> Geo.dist(p.pos, d.pos) < 50.0 } } == true
+    val hold = arriveBy || engine.pickDemoStart || engine.voiceHold || engine.flyingOver || engine.walkFinding || engine.tripMode != "drive" || engine.planned?.dest?.let { p -> engine.dest?.let { d -> Geo.dist(p.pos, d.pos) < 50.0 } } == true
     val autoStart = engine.prefs.b(PreferenceKeys.AUTO_START_ROUTE, true)
     val countdownMs = engine.prefs.i(PreferenceKeys.AUTO_START_SECONDS, 10).coerceIn(3, 30) * 1000
-    LaunchedEffect(engine.active, engine.routes, hold, autoStart, countdownMs) {
+    LaunchedEffect(engine.active, engine.routes, hold, autoStart, countdownMs, engine.tripMode) {
         progress.snapTo(0f)
         if (hold || !autoStart) return@LaunchedEffect
         progress.animateTo(1f, tween(countdownMs, easing = LinearEasing))
-        if (!engine.stopMode) engine.beginNavigation()
+        if (!engine.stopMode && engine.tripMode == "drive") engine.beginNavigation()
     }
     if (arriveBy) ArriveByDialog(engine) { arriveBy = false }
     // fork FR : choix du départ de la démo : le panneau se replie pour laisser la carte (appui long) et la recherche
@@ -198,6 +199,9 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
     val selRoute = rs.getOrNull(engine.active)
+    // Drive, Walk or Cycle (phone): with Walk or Cycle chosen, the rows that are only for driving are hidden
+    val mode = engine.tripMode
+    val driving = mode == "drive"
     // fuel estimate from the economy and pump price set in Settings > Driving (blank = not shown)
     val ev = engine.prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV"
     val mpg = engine.prefs.s(if (ev) "evmpk" else "fuelmpg", "").toDoubleOrNull()?.takeIf { it > 0 }
@@ -205,8 +209,8 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
     val costText = if (mpg != null && ppl != null && selRoute != null)
         (if (ev) "Recharge environ " else "Carburant environ ") + formatMoney(engine.prefs, 
             if (ev) selRoute.len / 1609.344 / mpg * ppl / 100.0 else selRoute.len / 1609.344 / mpg * 4.54609 * ppl / 100.0) else null
-    ZonesRow(engine)
-    if (engine.routeWx.isNotEmpty()) {
+    if (driving) ZonesRow(engine)
+    if (driving && engine.routeWx.isNotEmpty()) {
         val fahr = isImperial(engine.prefs)
         Row(
             Modifier.floating(50.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -258,7 +262,8 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
         Pill("Arriver avant…", hold, { arriveBy = true })
     }
     // (sideways on a phone the two share one row that scrolls across, to leave more of the map showing)
-    if (sideways) Row(
+    if (!driving) Unit
+    else if (sideways) Row(
         Modifier.floating(50.dp).horizontalScroll(rememberScrollState()).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) { stopsPart(); Spacer(Modifier.width(8.dp)); leavePart() }
@@ -283,7 +288,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
         }
         if (v != null) { engine.prefs.put(PreferenceKeys.EV_CHARGE_PCT, v.coerceIn(5, 100)); engine.refreshEvPlan() }
     }
-    if (ev) Row(
+    if (ev && driving) Row(
         Modifier.floating(50.dp).horizontalScroll(rememberScrollState()).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -305,7 +310,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
         val eco = engine.prefs.b(PreferenceKeys.ROUTE_ECO, false)
         Pill(if (eco) "Itinéraire éco ✓" else "Itinéraire éco", eco, { engine.prefs.put(PreferenceKeys.ROUTE_ECO, !eco); engine.rerouteForSettings() })
     }
-    FuelSuggestionRow(engine)
+    if (driving) FuelSuggestionRow(engine)
     // landscape: everything in one row. Portrait (narrow): destination on top, the route choices across, Start underneath.
     val narrowP = conf.screenWidthDp < 720 || sideways
     val destPart: @Composable (Modifier) -> Unit = { m ->
@@ -388,32 +393,91 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // always on one line (in Dutch it wrapped and was cut off, smikkelvriend): a long wording shortens with "…"
                 Text(if (engine.demoNext) "Démarrer la démo" else "Démarrer", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
-                Text(if (hold && !engine.voiceHold) "Prévu pour plus tard" else if (autoStart && !engine.voiceHold) "Départ dans ${kotlin.math.ceil((1f - progress.value) * (countdownMs / 1000f)).toInt()} s" else "Touchez pour démarrer", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+                Text(if (engine.walkFinding) "Recherche d'un itinéraire à pied…" else if (hold && !engine.voiceHold) "Prévu pour plus tard" else if (autoStart && !engine.voiceHold) "Départ dans ${kotlin.math.ceil((1f - progress.value) * (countdownMs / 1000f)).toInt()} s" else "Touchez pour démarrer", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
             }
         }
+    }
+    // Walk and Cycle (phone only, not on a head unit or Android Auto, nor for a trip with stops or while choosing one, and only when it isn't too far): worked out once
+    // per destination and once a position is known, not with every position update
+    val hasFix by remember { androidx.compose.runtime.derivedStateOf { engine.fix != null } }
+    val dPos = engine.dest?.pos
+    // (on a phone: a head unit is in the car, so it keeps Start navigation alone)
+    val onPhone = remember { engine.onPhone() }
+    val modesOk = onPhone && !engine.isCar && !engine.stopMode && engine.via.isEmpty()
+    val walkSecs = remember(dPos, hasFix) { dPos?.let { engine.walkEstimateSecs(it) } }
+    val bikeSecs = remember(dPos, hasFix) { dPos?.let { engine.walkEstimateSecs(it, bike = true) } }
+    val showWalk = modesOk && (walkSecs != null || mode == "walk")
+    val showBike = modesOk && (bikeSecs != null || mode == "cycle")
+    val rounds = showWalk || showBike || !driving
+    // the walking or cycling route in place of the driving routes: one card with its time and distance
+    val modeCard: @Composable RowScope.() -> Unit = {
+        val bike = mode == "cycle"
+        val r = engine.modeRoute
+        Column(Modifier.weight(1f).inset(18.dp, c.accent).padding(horizontal = 14.dp, vertical = 9.dp)) {
+            Text(L.t(if (bike) "Cycle" else "Walk").uppercase(), color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = if (narrowP) 0.3.sp else 1.sp,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            if (r == null) {
+                Text("…", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(L.t(if (bike) "Finding a cycling route…" else "Finding a walking route…"), color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                // (timed at the same easy pace the walk or ride screen starts with, so the time doesn't jump when it starts)
+                val secs = r.len / engine.modeSpeed(bike)
+                Text(Geo.fmtDur(secs), color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("${Geo.fmtDist(r.len, engine.imperial)} · arrivée ${fmt.format(java.util.Date(System.currentTimeMillis() + (secs * 1000).toLong()))}", color = c.sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    // Start walking / Start cycling: no countdown, it starts when tapped (once the route is found)
+    val modeStart: @Composable (Modifier) -> Unit = { m ->
+        val bike = mode == "cycle"
+        val r = engine.modeRoute
+        Box(
+            m.height(72.dp).clip(RoundedCornerShape(36.dp)).background(if (r != null) c.accent else c.accent.copy(alpha = 0.30f))
+                .clickable(enabled = r != null) { engine.startMode() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
+                Text(L.t(if (bike) "Start cycling" else "Start walking"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(if (r == null) L.t(if (bike) "Finding a cycling route…" else "Finding a walking route…")
+                    else Geo.fmtDur(r.len / engine.modeSpeed(bike)) + " · " + Geo.fmtDist(r.len, engine.imperial),
+                    color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    // Drive, Walk and Cycle, always in that order: the one chosen is the start bar ([sel] sizes it), the others small round buttons
+    val modeItems: @Composable RowScope.(Modifier) -> Unit = { sel ->
+        if (driving) startBtn(sel) else ModeBtn(Icons.Rounded.DirectionsCar, "Conduire") { engine.pickMode("drive") }
+        if (showWalk) { if (mode == "walk") modeStart(sel) else ModeBtn(Icons.Rounded.DirectionsWalk, "Walk") { engine.pickMode("walk") } }
+        if (showBike) { if (mode == "cycle") modeStart(sel) else ModeBtn(Icons.Rounded.DirectionsBike, "Vélo") { engine.pickMode("cycle") } }
     }
     if (!narrowP) Row(
         Modifier.fillMaxWidth().floating(28.dp).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         destPart(Modifier.width(150.dp))
-        routeCards()
-        if (engine.prefs.b(PreferenceKeys.FLYOVER, true)) FlyOverBtn(engine)
+        if (driving) routeCards() else modeCard()
+        if (driving && engine.prefs.b(PreferenceKeys.FLYOVER, true)) FlyOverBtn(engine)
         // fork FR : pas de bouton Démo ici, la ligne « Lancer la démo » au-dessus fait déjà ce travail (et il écrasait Démarrer)
-        startBtn(Modifier.width(210.dp))
+        modeItems(Modifier.width(if (rounds) 180.dp else 210.dp))
         RoundBtn(Icons.Rounded.Close, { engine.endRoute() }, size = 46.dp)
     } else Column(Modifier.fillMaxWidth().floating(28.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             destPart(Modifier.weight(1f))
             RoundBtn(Icons.Rounded.Close, { engine.endRoute() }, size = 46.dp)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { routeCards() }
-        // fork FR : pas de bouton Démo ici, la ligne « Lancer la démo » au-dessus fait déjà ce travail
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (driving) routeCards() else modeCard() }
         // with both Fly over route and Demo on, they get a row of their own: three across a phone squeezed Start navigation into a
         // narrow column of broken words (GitHub)
-        val flyOn = engine.prefs.b(PreferenceKeys.FLYOVER, true)
-        val demoOn = false
-        if (flyOn && demoOn) {
+        val flyOn = driving && engine.prefs.b(PreferenceKeys.FLYOVER, true)
+        val demoOn = false // fork FR : pas de bouton Démo ici, la ligne « Lancer la démo » fait ce travail
+        if (rounds) {
+            // with Walk and Cycle: Fly over and Demo above, then Start with the round buttons beside it (#199: never squeezed together)
+            if (flyOn || demoOn) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (flyOn) FlyOverBtn(engine, Modifier.weight(1f), 56.dp)
+                if (demoOn) DemoChoiceBtn(engine, Modifier.weight(1f), 56.dp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { modeItems(Modifier.weight(1f)) }
+        } else if (flyOn && demoOn) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlyOverBtn(engine, Modifier.weight(1f), 56.dp)
                 DemoChoiceBtn(engine, Modifier.weight(1f), 56.dp)
@@ -490,6 +554,16 @@ private fun FlyOverBtn(engine: NavEngine, modifier: Modifier = Modifier, height:
             maxLines = if (twoLines) 2 else 1, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, textAlign = if (twoLines) androidx.compose.ui.text.style.TextAlign.Center else null,
             modifier = Modifier.padding(start = 6.dp))
     }
+}
+
+/** Drive, Walk or Cycle when it isn't the one chosen: a small round button with just its picture, beside the start bar. */
+@Composable
+private fun ModeBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val c = LocalVw.current
+    Box(
+        Modifier.width(64.dp).height(72.dp).clip(RoundedCornerShape(32.dp)).background(c.accent.copy(alpha = 0.14f)).clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = c.accent, modifier = Modifier.size(28.dp)) }
 }
 
 @Composable

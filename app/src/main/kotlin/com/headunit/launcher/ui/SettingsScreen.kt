@@ -277,6 +277,8 @@ private fun SettingsBody(prefs: Prefs, engine: NavEngine, onClose: () -> Unit) {
                     modifier = Modifier.padding(start = 12.dp))
             }
             if (withPreview && pinPreview) SettingsMapPreview(engine, if (narrowS) 170 else 210)
+            // the sizes pages show a small picture of the screen, so each size can be seen as it's changed
+            if (cat == 13 || cat == 14) CardPositionsPreview(prefs, car = cat == 14)
             // (the on-screen keyboard takes the bottom of the screen: the settings scroll in the space above it, so the box being
             // typed in can be seen, smikkelvriend #200)
             Box(Modifier.fillMaxSize().imePadding()) {
@@ -332,11 +334,11 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
     SGroup("Jour et nuit") {
         // on a phone: Auto is sunrise and sunset, and "Phone's dark mode" follows the phone's own setting (lukaszsakul, #181);
         // Headlights is only for head units
-        if (engine.onPhone()) SChoice("Jour et nuit", listOf("auto" to "Auto", "phone" to "Mode sombre du téléphone", "times" to "Mes horaires", "day" to "Jour", "night" to "Nuit"),
+        if (engine.onPhone()) SChoice("Jour et nuit", listOf("auto" to "Auto", "phone" to "Mode sombre du téléphone", "times" to "Mes horaires", "day" to "Jour", "night" to "Nuit", "dusk" to "Crépuscule"),
             prefs.s(PreferenceKeys.THEME, "auto").let { if (it == "sun" || it == "lights") "auto" else it },
-            "Auto bascule au lever et au coucher du soleil, avec la lumière de l’aube et du crépuscule entre les deux. Mode sombre du téléphone suit le réglage clair / sombre de votre téléphone. Mes horaires bascule aux heures que vous choisissez") { prefs.put(PreferenceKeys.THEME, it) }
-        else SChoice("Jour et nuit", listOf("auto" to "Auto", "lights" to "Phares", "sun" to "Heures du soleil", "times" to "Mes horaires", "day" to "Jour", "night" to "Nuit"), prefs.s(PreferenceKeys.THEME, "auto"),
-            "Auto suit le mode nuit de l'autoradio dès qu'il y passe, et le lever et coucher du soleil en attendant. Phares suit le mode nuit de l'autoradio quand il change avec vos feux (activez son option phares ou éclairage), avec les heures du soleil en attendant. Heures du soleil change au lever et au coucher du soleil. Mes horaires change aux heures que vous choisissez") { prefs.put(PreferenceKeys.THEME, it) }
+            "Auto bascule au lever et au coucher du soleil, avec la lumière de l’aube et du crépuscule entre les deux. Mode sombre du téléphone suit le réglage clair / sombre de votre téléphone. Mes horaires bascule aux heures que vous choisissez" + " " + "Crépuscule garde la carte dans la lumière du soir en permanence.") { prefs.put(PreferenceKeys.THEME, it) }
+        else SChoice("Jour et nuit", listOf("auto" to "Auto", "lights" to "Phares", "sun" to "Heures du soleil", "times" to "Mes horaires", "day" to "Jour", "night" to "Nuit", "dusk" to "Crépuscule"), prefs.s(PreferenceKeys.THEME, "auto"),
+            "Auto suit le mode nuit de l'autoradio dès qu'il y passe, et le lever et coucher du soleil en attendant. Phares suit le mode nuit de l'autoradio quand il change avec vos feux (activez son option phares ou éclairage), avec les heures du soleil en attendant. Heures du soleil change au lever et au coucher du soleil. Mes horaires change aux heures que vous choisissez" + " " + "Crépuscule garde la carte dans la lumière du soir en permanence.") { prefs.put(PreferenceKeys.THEME, it) }
         // Headlights: whether this head unit has been seen switching with the lights yet (until then sun times stand in), and what the
         // lights signal says right now, so it's easy to check it works (lights on: it should say on within a couple of seconds)
         if (prefs.s(PreferenceKeys.THEME, "auto") == "lights") {
@@ -959,6 +961,7 @@ private fun SoundSection(prefs: Prefs, engine: NavEngine) {
         SChoice("Guidage vocal", listOf("0" to "Tout", "1" to "Alertes seules", "2" to "Désactivé"), engine.soundMode.toString(),
             "Alertes seules : pas d'instructions de direction, mais radars, limitations et dangers restent annoncés") { prefs.put(PreferenceKeys.SOUND_MODE, it.toInt()) }
         SToggle(prefs, "Annoncer les noms de rues", PreferenceKeys.VOICE_ROADS, true, "Désactivé : seulement la direction, « Dans 200 mètres, tournez à gauche », sans la rue ni les villes des panneaux")
+        if (!engine.isCar) SToggle(prefs, "Indications à pied et à vélo", PreferenceKeys.WALK_VOICE, true, "La voix annonce chaque virage quand vous y arrivez, à pied ou à vélo")
         SToggle(prefs, "Repères dans les indications", PreferenceKeys.LANDMARK_DIRS, true, "« Aux feux, tournez à droite » au lieu de la distance quand le virage est à des feux ou à un stop, sur la carte de direction et dans la voix")
         SToggle(prefs, "Instructions plus intelligentes", "smartvoice", true, "Numéros de sortie et directions des panneaux, la manœuvre suivante quand elle suit de près, et moins d'annonces anticipées sur vos routes habituelles")
     }
@@ -1021,22 +1024,25 @@ private fun PlacesSection(engine: NavEngine) {
     var renamingGroup by remember { mutableStateOf<String?>(null) }
     val groups = remember(raw) { pl.groups() }
     var importingGoogle by remember { mutableStateOf(false) }
+    // where imported places go: "none" (straight into Your places), "google" (a Google Maps folder) or "named" (a folder of your choice)
+    var importInto by rememberSaveable { mutableStateOf("google") }
+    var importFolder by rememberSaveable { mutableStateOf("") }
     val googleMapsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
             importingGoogle = false
         } else {
+            val folder = when (importInto) { "none" -> ""; "named" -> importFolder.trim(); else -> "Google Maps" }
             Thread {
                 val outcome = try {
                     val json = importContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
                     val places = com.headunit.launcher.GoogleMapsImport.parse(json)
-                    // (into Your places, in a Google Maps group and not starred, so 50 imported places don't fill the row next to
-                    // Home and Work: GitHub #261)
-                    if (places.isEmpty()) null else pl.importToPlaces(places, "Google Maps")
+                    // (not starred, so 50 imported places don't fill the row next to Home and Work: GitHub #261)
+                    if (places.isEmpty()) null else pl.importToPlaces(places, folder)
                 } catch (_: Throwable) { null }
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     importingGoogle = false
                     if (outcome == null) engine.toast("Aucun lieu enregistré trouvé dans ce fichier", 3500)
-                    else engine.toast("${outcome.first} importés dans Vos lieux, dans le groupe Google Maps · déjà enregistrés ${outcome.second}", 5000)
+                    else engine.toast("${outcome.first} importés dans Vos lieux · ${outcome.second} déjà enregistrés", 5000)
                 }
             }.start()
         }
@@ -1093,13 +1099,16 @@ private fun PlacesSection(engine: NavEngine) {
                 }
             } else SItem((if (open) "▾ " else "▸ ") + g, if (inG.size == 1) "1 lieu" else "${inG.size} lieux",
                 onClick = { openGroups = if (open) openGroups - g else openGroups + g }) {
+                SButton("Dégrouper") { pl.ungroup(g); openGroups = openGroups - g }
                 SButton("Renommer") { renamingGroup = g }
             }
             if (open) for ((i, lp) in inG) placeRow(i, lp, true)
         }
         mine.forEachIndexed { i, lp -> if (lp.group.isBlank()) placeRow(i, lp, false) }
         SItem("Ajouter un lieu") { SButton("Ajouter", primary = true) { adding = true } }
-        SItem("Importer depuis Google Maps", "Choisissez un fichier Saved Places.json de Google Takeout. Les lieux vont ici dans un groupe Google Maps") {
+        SChoice("Importer Google Maps dans", listOf("none" to "Vos lieux", "google" to "Un groupe Google Maps", "named" to "Un groupe que je nomme"), importInto) { importInto = it }
+        if (importInto == "named") SItem("Nouveau groupe") { SField(importFolder, { importFolder = it.take(24) }, placeholder = "Nouveau groupe", width = 220.dp) }
+        SItem("Importer depuis Google Maps", "Choisissez un fichier Saved Places.json de Google Takeout. Les lieux vont là où vous l'avez choisi au-dessus") {
             SButton(if (importingGoogle) "Importation…" else "Choisir", primary = true) {
                 if (!importingGoogle) {
                     importingGoogle = true
@@ -1471,7 +1480,6 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
         ) { prefs.put(PreferenceKeys.SPEED_POS, it) }
     }
     SGroup("Position des cartes", "Où se placent la carte de direction, la carte du trajet et le compteur sur un écran large (en portrait, les cartes restent en haut et en bas)") {
-        CardPositionsPreview(prefs, car = false)
         SChoice("Carte de direction", listOf("auto" to "Selon le volant", "left" to "En haut à gauche", "right" to "En haut à droite"), prefs.s(PreferenceKeys.CARDS_SIDE, "auto")) { prefs.put(PreferenceKeys.CARDS_SIDE, it) }
         SChoice("Carte de trajet", listOf("auto" to "Sous la carte de direction", "left" to "En bas à gauche", "centre" to "En bas au centre", "right" to "En bas à droite"), prefs.s(PreferenceKeys.TRIP_POS, "auto")) { prefs.put(PreferenceKeys.TRIP_POS, it) }
         SChoice("Compteur", listOf("auto" to "À l'opposé des cartes", "left" to "En bas à gauche", "right" to "En bas à droite"), prefs.s(PreferenceKeys.SPEED_SIDE, "auto")) { prefs.put(PreferenceKeys.SPEED_SIDE, it) }
@@ -1485,6 +1493,7 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
 private fun WhileDrivingSection(prefs: Prefs) {
     SGroup("En conduisant") {
         SToggle(prefs, "Nom de la route en conduisant sans itinéraire", "cruise", true)
+        SToggle(prefs, "Ville ou quartier après le nom de la rue", PreferenceKeys.ROAD_AREA, false, "Montre où se trouve la rue, pour celles qui traversent plusieurs communes. Cherché en ligne avec votre jeton Mapbox, environ tous les 250 m")
         if (prefs.b("cruise", true)) SToggle(prefs, "Direction à côté du nom de la route", PreferenceKeys.CRUISE_HEADING, true, "« Direction E » après la route. Désactivé n'affiche que la route")
         SToggle(prefs, "Assombrir la carte dans les tunnels", "tunneldim", true)
         SToggle(prefs, "Moins de boutons en conduisant", "drivesimple", true)
@@ -1592,7 +1601,6 @@ private fun AndroidAutoSection(prefs: Prefs) {
         }
     }
     SGroup("Position des cartes sur l'écran de la voiture", "La carte de direction reste en haut à gauche dans Android Auto, là où ses propres boutons laissent de la place") {
-        CardPositionsPreview(prefs, car = true)
         SChoice("Carte de trajet", listOf("auto" to "Sous la carte de direction", "centre" to "En bas au centre", "right" to "En bas à droite"), prefs.s(PreferenceKeys.CAR_TRIP_POS, "auto")) { prefs.put(PreferenceKeys.CAR_TRIP_POS, it) }
         // (Android Auto's split screen, the map in a tile beside another app: a bar along the bottom, or a narrow column, GitHub)
         SChoice("Carte du trajet en écran partagé", listOf("bar" to "Barre en bas", "column" to "Colonne à gauche"), prefs.s(PreferenceKeys.CAR_SPLIT_TRIP, "bar")) { prefs.put(PreferenceKeys.CAR_SPLIT_TRIP, it) }
@@ -2197,6 +2205,8 @@ private fun SettingsMapPreview(engine: NavEngine, heightDp: Int) {
  */
 @Composable
 private fun CardPositionsPreview(prefs: com.headunit.launcher.Prefs, car: Boolean) {
+    val cardK = ((if (car) prefs.i(PreferenceKeys.CAR_CARD_SIZE, 100) * prefs.i(PreferenceKeys.CARSCALE, 100) / 100f else prefs.i(PreferenceKeys.MAIN_CARD_SIZE, 100).toFloat()) / 100f).coerceIn(0.5f, 1.6f)
+    val speedK = ((if (car) prefs.i(PreferenceKeys.CAR_SPEED_SIZE, 100) * prefs.i(PreferenceKeys.CARSCALE, 100) / 100f else prefs.i(PreferenceKeys.SPEED_SIZE, 100).toFloat()) / 100f).coerceIn(0.5f, 1.6f)
     val vw = LocalVw.current
     val engineMir = prefs.s(PreferenceKeys.DRIVE, "") == "lhd" ||
         (prefs.s(PreferenceKeys.DRIVE, "") == "" && prefs.s(PreferenceKeys.COUNTRYDETECTED, "").let { it.isNotBlank() && it.uppercase() !in com.headunit.launcher.KEEP_LEFT })
@@ -2213,14 +2223,14 @@ private fun CardPositionsPreview(prefs: com.headunit.launcher.Prefs, car: Boolea
         drawLine(Color(0xFF3A4558), androidx.compose.ui.geometry.Offset(0f, h * 0.7f), androidx.compose.ui.geometry.Offset(w, h * 0.45f), strokeWidth = h * 0.06f)
         val pad = w * 0.03f
         // the turn card
-        val tw = w * 0.32f; val th = h * 0.26f
+        val tw = w * 0.32f * cardK; val th = h * 0.26f * cardK
         val tx = if (mir) w - pad - tw else pad
         drawRoundRect(green, androidx.compose.ui.geometry.Offset(tx, pad), androidx.compose.ui.geometry.Size(tw, th), androidx.compose.ui.geometry.CornerRadius(10f))
         // the speedometer
-        val r = h * 0.12f
+        val r = h * 0.12f * speedK
         val sx = if (speedAt == "left") pad + r else w - pad - r
         // the trip strip
-        val sw = w * 0.36f; val sh = h * 0.13f
+        val sw = w * 0.36f * cardK; val sh = h * 0.13f * cardK
         val sharing = speedAt == tripAt
         val sy = h - pad - r - (if (sharing) sh + pad else 0f)
         drawCircle(dark, r, androidx.compose.ui.geometry.Offset(sx, sy))

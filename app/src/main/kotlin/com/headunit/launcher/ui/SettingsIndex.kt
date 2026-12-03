@@ -280,6 +280,8 @@ private val allSettingsIndex = listOf(
     SettingRef("Couleur de la carte de direction", "Vert, noir, gris, bleu marine, violet, ou comme les panneaux", "Carte de direction", 6),
     SettingRef("Boutons de la carte", "Les boutons sur la carte : boussole, signaler, son, autres itinéraires, vue épurée, vue d'ensemble", "Boutons de la carte", 3),
     SettingRef("Taille des feux", "Icônes des feux tricolores plus petites ou plus grandes sur la carte", "Sur votre itinéraire", 3),
+    SettingRef("Indications à pied et à vélo", "La voix annonce chaque virage à pied ou à vélo", "Instructions", 8),
+    SettingRef("Ville ou quartier après le nom de la rue", "", "En conduisant", 9),
     SettingRef("Version", "", "Horizon Nav", 17),
     SettingRef("Version", "", "Horizon Nav", 17),
     SettingRef("Version", "", "Horizon Nav", 17),

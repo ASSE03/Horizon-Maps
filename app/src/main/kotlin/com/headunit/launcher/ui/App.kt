@@ -163,7 +163,10 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     // goes off as usual (it was kept on whenever the app was open, a big battery drain on a phone left with the app open).
     // A head unit keeps it on all the time
     val onPhone = remember { engine.onPhone() }
-    val keepOn = prefs.b(PreferenceKeys.KEEPON, true) && (!onPhone || (engine.route != null && !engine.previewing) || prefs.b(PreferenceKeys.KEEPON_NOROUTE, false))
+    // (and while flying over the route, which plays in the preview: the phone's screen timeout switched it off part way, #560)
+    // (kept on while walking or cycling too; read as a yes or no, so a new walking route doesn't redraw the whole app)
+    val walking by remember { androidx.compose.runtime.derivedStateOf { engine.walk != null } }
+    val keepOn = prefs.b(PreferenceKeys.KEEPON, true) && (!onPhone || (engine.route != null && !engine.previewing) || engine.flyingOver || walking || prefs.b(PreferenceKeys.KEEPON_NOROUTE, false))
     // (dimmed in a tunnel too, day or night, when Settings › Screen says so: it changes twice a tunnel, not all the time)
     val dimTunnel = prefs.b(PreferenceKeys.DIMTUNNEL, false) && engine.inTunnel
     LaunchedEffect(bright, dimNight, dark, keepOn, dimTunnel) {
@@ -363,7 +366,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density * scale, baseDensity.fontScale * mainTextScale),
     ) {
-        VwTheme(dark) {
+        // (the cards follow the map's own light too: in the dim dusk and dawn light before sunset they stayed white on a dark map)
+        VwTheme(dark || engine.mapLooksDark) {
             val c = LocalVw.current
             var settings by rememberSaveable { mutableStateOf(false) }
             // a destination shared from another app brings the map back
@@ -398,6 +402,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     val inA = remember { androidx.compose.animation.core.Animatable(0f) }
                     LaunchedEffect(Unit) { inA.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = inA.value; val s = 0.97f + 0.03f * inA.value; scaleX = s; scaleY = s }) {
+                        // (full screen: the settings' background runs on up behind the camera notch, their contents stay clear of it, GitHub #519)
+                        Box(Modifier.fillMaxSize().bleedCutout(prefs.b(PreferenceKeys.FULLSCREEN, true)).background(navVw(c).bg))
                         SettingsScreen(prefs, engine, onClose = { settings = false })
                     }
                 } else {
