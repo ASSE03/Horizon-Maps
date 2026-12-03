@@ -275,7 +275,6 @@ private val allSettingsIndex = listOf(
     SettingRef("Résultats de recherche", "", "Recherche", 16),
     SettingRef("Clé API TomTom", "", "Comptes de carte", 16),
     SettingRef("Jeton d'accès Mapbox", "", "Comptes de carte", 16),
-    SettingRef("Clé API Met Office", "Météo du Royaume-Uni par le Met Office", "Météo", 16),
     SettingRef("Utiliser", "", "Itinéraires, recherche et trafic", 16),
     SettingRef("Couleur de la carte de direction", "Vert, noir, gris, bleu marine, violet, ou comme les panneaux", "Carte de direction", 6),
     SettingRef("Boutons de la carte", "Les boutons sur la carte : boussole, signaler, son, autres itinéraires, vue épurée, vue d'ensemble", "Boutons de la carte", 3),

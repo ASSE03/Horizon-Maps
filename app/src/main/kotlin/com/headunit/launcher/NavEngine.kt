@@ -1912,7 +1912,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // current weather is only used for the rain effect on the map, so it is only fetched when that is switched on
         // (every 10 minutes: showers come and go quicker than the 20 it used to be)
         // (a different key, or none any more: fetched again now, not in up to 10 minutes)
-        val wxKey = prefs.s(PreferenceKeys.METOFFICE_KEY, "").trim()
+        val wxKey = "" // fork FR : pas de Met Office, Open-Meteo seulement
         if (prefs.b(PreferenceKeys.RAIN_EFFECTS, DeviceClass.strong()) && (now - Weather.sharedAt > 10 * 60 * 1000L || wxKey != Weather.sharedKey)) {
             refreshWeather(cur)
         }
@@ -1921,7 +1921,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** Fetches the current weather at [p] (Met Office with a key, else Open-Meteo). Also the Settings "Test" button. */
     fun refreshWeather(p: LL? = fix?.pos) {
         val at = p ?: return
-        val key = prefs.s(PreferenceKeys.METOFFICE_KEY, "").trim()
+        val key = "" // fork FR : pas de Met Office
         Weather.sharedAt = System.currentTimeMillis(); Weather.sharedKey = key
         scope.launch { weather = withContext(Dispatchers.IO) { Weather.fetch(at, key) } ?: weather }
     }

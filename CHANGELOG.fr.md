@@ -202,6 +202,7 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Clés et comptes : la clé Met Office (météo du Royaume-Uni) est retirée ; la météo vient d'Open-Meteo.
 - Android Auto : vitesse calculée quand le GPS de la voiture n'en envoie pas (la flèche ne prend plus de retard) ; plus rapide au démarrage.
 - Android Auto : un itinéraire plus rapide se propose avec les boutons Changer / Garder.
 - Les cartes suivent la lumière de l'aube et du crépuscule ; écran conducteur jour/nuit.

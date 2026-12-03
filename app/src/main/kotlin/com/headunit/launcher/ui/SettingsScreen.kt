@@ -463,9 +463,7 @@ private fun LightSection(prefs: Prefs) {
 @Composable
 private fun WeatherSection(prefs: Prefs) {
     val live = prefs.b(PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong())
-    val metKey = prefs.s(PreferenceKeys.METOFFICE_KEY, "").isNotBlank()
-    SGroup("Météo en direct", footer = if (metKey) "Source : Met Office (clé dans Clés et comptes), Open-Meteo en cas d'échec."
-        else "Source : Open-Meteo. Au Royaume-Uni, une clé Met Office gratuite (Clés et comptes) est souvent plus précise.") {
+    SGroup("Météo en direct", footer = "Source : Open-Meteo.") {
         // (the key is still "rainfx": switching it on is what fetches the weather where you are, every 10 minutes)
         SToggle(prefs, "Météo en direct", PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong(), "Vérifie la météo là où vous êtes toutes les 10 minutes, pour tout ce qui suit")
         if (live) {
@@ -474,8 +472,6 @@ private fun WeatherSection(prefs: Prefs) {
             SToggle(prefs, "Brouillard et brume sur la carte", PreferenceKeys.WX_FOG, true, "Un voile pâle sur la carte et une brume épaisse par brouillard. Désactivé, cela s'affiche comme un simple jour couvert")
             SToggle(prefs, "Brume vers l'horizon", PreferenceKeys.SKYWEATHER, true, "Le ciel selon la météo : gris par temps couvert, plus épais sous la pluie")
             SToggle(prefs, "Conseils météo", PreferenceKeys.WXADVICE, true, "Une note discrète par forte pluie, neige, brouillard ou verglas quand vous êtes proche de la limite")
-            val st = com.headunit.launcher.MetOffice.status
-            if (metKey && st.isNotBlank()) SNote(st)
         }
     }
     // (only Mapbox's map has its own light)
@@ -1738,18 +1734,7 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
             "Horizon Nav utilise la recherche TomTom : la meilleure pour les adresses et numéros de rue") { prefs.put(PreferenceKeys.SEARCHWITH, it) }
         else if (!engine.hasKey) SNote("Pour la recherche d'adresse la plus précise, ajoutez une clé TomTom gratuite ci-dessous.")
     }
-    // Weather (shown in every edition, Plus included: the Met Office key is always your own)
-    SGroup("Météo", footer = "La météo en direct (Réglages > Météo) vient d'Open-Meteo. Au Royaume-Uni, une clé Met Office gratuite est souvent plus précise : datahub.metoffice.gov.uk, abonnez-vous à Site-Specific Forecast (Global spot), puis collez la clé API. Si le Met Office échoue, Open-Meteo est utilisé.") {
-        SFieldItem("Clé API Met Office", prefs.s(PreferenceKeys.METOFFICE_KEY, ""), "Facultatif, Royaume-Uni. Offre gratuite : 360 requêtes par jour (l'app demande au plus toutes les 10 minutes)",
-            placeholder = "Collez une clé") { prefs.put(PreferenceKeys.METOFFICE_KEY, it.trim()) }
-        if (prefs.s(PreferenceKeys.METOFFICE_KEY, "").isNotBlank()) {
-            SItem("Tester le Met Office", if (engine.fix == null) "En attente de votre position" else "Récupère la météo là où vous êtes maintenant") {
-                SButton("Tester", primary = true) { engine.refreshWeather() }
-            }
-            val st = com.headunit.launcher.MetOffice.status
-            if (st.isNotBlank()) SNote(st)
-        }
-    }
+    // (fork FR : pas de clé Met Office, la météo vient d'Open-Meteo)
     // Horizon Maps on Play: the keys are the app's own (Plus) or not needed (the free OpenStreetMap version), so there's nothing to paste
     if (com.headunit.launcher.Plus.offered) {
         SGroup("Comptes de carte") {
@@ -1840,7 +1825,7 @@ private fun AboutSection(prefs: Prefs, engine: NavEngine) {
         }
     }
     SGroup("Sauvegarde", footer = "Comprend les réglages, les lieux enregistrés et les traces GPX, pas le pack hors ligne. Vos clés API n’y sont que si l’interrupteur est activé. Une sauvegarde de Horizon Launcher peut aussi être restaurée ici.") {
-        SToggle(prefs, "Inclure les clés API", PreferenceKeys.BACKUP_KEYS, false, "Met vos clés TomTom, Mapbox et Met Office dans le fichier de sauvegarde, pour que Restaurer les remette. Le fichier est en texte clair : gardez-le en lieu sûr")
+        SToggle(prefs, "Inclure les clés API", PreferenceKeys.BACKUP_KEYS, false, "Met vos clés TomTom et Mapbox dans le fichier de sauvegarde, pour que Restaurer les remette. Le fichier est en texte clair : gardez-le en lieu sûr")
         SItem("Réglages, lieux et traces") {
             SButton("Sauvegarder") {
                 try { exporter.launch("horizon-nav-backup.json") }
