@@ -110,7 +110,14 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 if (tok.isNotEmpty() && com.mapbox.common.MapboxOptions.accessToken != tok) com.mapbox.common.MapboxOptions.accessToken = tok
             } catch (e: Throwable) { }
             val dens = p.context.resources.displayMetrics.density
-            val m = MapBinding(p.context, true, 1f, (dens * 1.3f).coerceIn(1.25f, 2.5f))
+            // Fork FR : un petit écran conducteur (la carte Android Auto de MG4Dash, 595 × 410) a la carte et la flèche
+            // réduites avec lui ; la densité qu'il annonce compte aussi (elle restait sans effet sous 1,25)
+            small = (minOf(width, height) / 720f).coerceIn(0.55f, 1f)
+            val m = MapBinding(p.context, true, 1f, (dens * 1.3f * small).coerceIn(0.75f, 2.5f))
+            // logo Mapbox et bouton (i) dans le coin choisi (Réglages > Carte), au plus près du bord
+            m.bareBranding = true
+            m.setLogoCorner(prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr"))
+            m.placeBranding(null)
             // the lightest map: no 3D extras, no lamps (it's a second map for the phone to draw, on top of the main screen's)
             m.lampsEnabled(false)
             m.setExtras(false, false, false, false, false, false, false)
@@ -200,9 +207,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val e = ClusterLink.engine
         // day or night the same as the main car screen (it used to ask the driver's display alone, which could stay on night all day),
         // with Mapbox's driving map in the matching colours
-        val night = ClusterLink.dark ?: when (prefs.s(PreferenceKeys.CARTHEME, "car")) {
+        // Fork FR : sans écran principal connu, le même choix que lui (« sun » par défaut, comme CarNav) : la carte restait
+        // sombre en plein jour, l'écran conducteur suivant le mode nuit de la voiture quand l'écran principal suit le soleil
+        val night = ClusterLink.dark ?: when (prefs.s(PreferenceKeys.CARTHEME, "sun")) {
             "day" -> false
             "night", "dusk" -> true
+            "phone" -> try {
+                (android.content.res.Resources.getSystem().configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+            } catch (x: Exception) { carContext.isDarkMode }
+            "sun" -> sunDark() ?: try { carContext.isDarkMode } catch (x: Exception) { true }
             else -> try { carContext.isDarkMode } catch (x: Exception) { true }
         }
         if (night != dark) {
@@ -219,7 +233,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         // the arrow follows the car screen's Arrow size (it used to stay at the map's own, much bigger, size on the driver's display)
         val arrowPct = prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180)
-        if (arrowPct != arrowSet) { arrowSet = arrowPct; try { m.setArrowScale(1.2f * arrowPct / 100f) } catch (x: Exception) { } }
+        if (arrowPct != arrowSet) { arrowSet = arrowPct; try { m.setArrowScale(1.2f * arrowPct / 100f * small) } catch (x: Exception) { } }
         m.setMe(pos, bearing, 0)
         // further out than before (it was too close to be much use, GitHub), a little closer with a route for the next turn, easing out
         // at speed so there's more road ahead, and Closer / Further from the car's settings
@@ -257,6 +271,16 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     }
     private var arrowSet = -1
     private var zoomNow = -1.0
+    /** Fork FR : 1 sur un écran conducteur d'au moins 720 px de côté, moins sur un plus petit (carte et flèche réduites). */
+    private var small = 1f
+
+    /** Nuit d'après le lever et le coucher du soleil à la dernière position connue (null sans position). */
+    private fun sunDark(): Boolean? {
+        val pos = ClusterLink.engine?.fix?.pos
+        val lat = pos?.lat ?: prefs.s(PreferenceKeys.LASTLAT, "").toDoubleOrNull() ?: return null
+        val lon = pos?.lon ?: prefs.s(PreferenceKeys.LASTLON, "").toDoubleOrNull() ?: return null
+        return try { !com.headunit.launcher.Sun.isDay(lat, lon, System.currentTimeMillis()) } catch (x: Exception) { null }
+    }
 
     /** A plain arrow for the kind of turn, for the driver's display's text line. */
     private fun arrowFor(m0: String): String {
