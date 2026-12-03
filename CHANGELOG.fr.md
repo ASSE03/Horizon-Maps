@@ -410,7 +410,7 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Réglages allégés : plus de rubrique de don, ni de proposition de don à l'ouverture.
 
 ### Corrigé
-- Écran conducteur d'Android Auto : la carte suit le jour et la nuit de l'écran principal (elle restait sombre en plein jour) ; sur un petit écran (comme la carte Android Auto de MG4Dash), carte et flèche réduites ; logo Mapbox dans le coin choisi, au plus près du bord.
+- Écran conducteur d'Android Auto : la carte suit le jour et la nuit de l'écran principal, couleurs comprises (elle restait sombre en plein jour) ; sur un petit écran (comme la carte Android Auto de MG4Dash), carte et flèche réduites ; logo Mapbox dans le coin choisi, au plus près du bord.
 - Heure d'arrivée qui comptait deux fois un bouchon.
 - Cadre trop grand pour l'arrêt carburant ou recharge dans l'aperçu de l'itinéraire.
 - Symbole du rond-point gardé pendant qu'on est dedans.

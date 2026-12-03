@@ -221,7 +221,11 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         if (night != dark) {
             dark = night
-            m.setStyleUrl(if (night) "mapbox://styles/mapbox/navigation-night-v1" else "mapbox://styles/mapbox/navigation-day-v1")
+            // Fork FR (03/12) : la carte elle-même est mise en jour ou en nuit, pas seulement son style. Elle restait en nuit
+            // (sa valeur de départ) : ses propres rechargements (jeton, réseau, réglages) reprenaient le style de nuit.
+            m.nightStyle = night
+            m.onRestyle = { m.setStyleUrl(clusterStyle()) }
+            m.setStyleUrl(clusterStyle())
         }
         val st = e?.clusterState()
         val pos = st?.first ?: lastKnown() ?: return
@@ -273,6 +277,10 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
     private var zoomNow = -1.0
     /** Fork FR : 1 sur un écran conducteur d'au moins 720 px de côté, moins sur un plus petit (carte et flèche réduites). */
     private var small = 1f
+
+    /** Le style de Mapbox de l'écran conducteur selon le jour ou la nuit retenus. */
+    private fun clusterStyle(): String =
+        if (dark != false) "mapbox://styles/mapbox/navigation-night-v1" else "mapbox://styles/mapbox/navigation-day-v1"
 
     /** Nuit d'après le lever et le coucher du soleil à la dernière position connue (null sans position). */
     private fun sunDark(): Boolean? {
