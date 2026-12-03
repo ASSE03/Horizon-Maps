@@ -274,6 +274,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Bouton de trajet de démo", "Rejoue un itinéraire pour essayer le guidage à l'arrêt", "Démo", 15),
     SettingRef("Résultats de recherche", "", "Recherche", 16),
     SettingRef("Clé API TomTom", "", "Comptes de carte", 16),
+    SettingRef("Clé API OpenWeb Ninja", "Signalements Waze : police et accidents", "Signalements Waze", 16),
     SettingRef("Jeton d'accès Mapbox", "", "Comptes de carte", 16),
     SettingRef("Utiliser", "", "Itinéraires, recherche et trafic", 16),
     SettingRef("Couleur de la carte de direction", "Vert, noir, gris, bleu marine, violet, ou comme les panneaux", "Carte de direction", 6),

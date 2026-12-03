@@ -7020,15 +7020,18 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private fun c0Lat(r: Route): Double = r.pts.firstOrNull()?.lat ?: 0.0
 
     /** A report you made from the map: what it is, where, and when. They are kept on this device only. */
-    class Report(val kind: String, val pos: LL, val t: Long)
+    class Report(val kind: String, val pos: LL, val t: Long, val wazeId: String? = null)
 
     /** How long each kind of report lasts, its map icon, and what is said when you come up to it. */
     private fun reportLife(k: String) = when (k) { "hazard", "traffic" -> 3_600_000L; "accident", "breakdown" -> 2 * 3_600_000L; "mobilecam" -> 4 * 3_600_000L; else -> 3 * 3_600_000L }
     private fun reportIcon(k: String) = when (k) { "accident" -> 4; "hazard" -> 5; "breakdown" -> 6; "mobilecam" -> 7; "traffic" -> 8; else -> 3 }
     fun reportName(k: String) = when (k) { "accident" -> "Accident"; "hazard" -> "Danger"; "breakdown" -> "Véhicule en panne"; "mobilecam" -> "Radar mobile"; "traffic" -> "Bouchon"; else -> "Police" }
 
-    /** Reports still in force (older police-only reports are read too). */
-    fun reportsActive(): List<Report> {
+    /** Reports still in force: yours, and (fork FR) those from Waze. */
+    fun reportsActive(): List<Report> = myReports() + WazeFr.active().map { Report(it.kind, it.pos, it.t, it.id) }
+
+    /** Your own reports still in force (older police-only reports are read too). */
+    private fun myReports(): List<Report> {
         val now = System.currentTimeMillis()
         val out = ArrayList<Report>()
         for (r in prefs.s(PreferenceKeys.POLICEREP, "").split(";")) {
@@ -7048,7 +7051,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun report(kind: String) {
         val p = fix?.pos
         if (p == null) { toast("En attente du GPS", 2500); return }
-        val keep = reportsActive().takeLast(29)
+        val keep = myReports().takeLast(29)
         val list = keep + Report(kind, p, System.currentTimeMillis())
         prefs.put(PreferenceKeys.REPORTS, list.joinToString(";") { "${it.kind},${it.pos.lat},${it.pos.lon},${it.t}" })
         prefs.put(PreferenceKeys.POLICEREP, "")
@@ -7073,12 +7076,17 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun reportAge(r: Report): String {
         val min = ((System.currentTimeMillis() - r.t) / 60_000L).toInt()
         val ago = when { min < 1 -> "à l'instant"; min < 60 -> "il y a $min min"; else -> "il y a ${min / 60} h" }
-        return "Votre signalement · $ago"
+        return if (r.wazeId != null) "Signalé sur Waze · $ago" else "Votre signalement · $ago"
     }
 
     /** Takes one report away (the rest stay). */
     fun removeReport(r: Report) {
-        val keep = reportsActive().filterNot { it.kind == r.kind && it.t == r.t && Geo.dist(it.pos, r.pos) < 1.0 }
+        if (r.wazeId != null) {
+            WazeFr.hide(r.wazeId)
+            if (reportCard != null) { reportCard = null; reportCardToken++ }
+            pushHazards(hzProgress); toast("Signalement Waze masqué", 2500); return
+        }
+        val keep = myReports().filterNot { it.kind == r.kind && it.t == r.t && Geo.dist(it.pos, r.pos) < 1.0 }
         prefs.put(PreferenceKeys.REPORTS, keep.joinToString(";") { "${it.kind},${it.pos.lat},${it.pos.lon},${it.t}" })
         prefs.put(PreferenceKeys.POLICEREP, "")
         if (reportCard != null) { reportCard = null; reportCardToken++ }
@@ -7237,6 +7245,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
 
     /** Refreshes the map icons when reports change or expire, and warns when one is just ahead. */
     private fun checkPolice(p: Fix) {
+        // fork FR : les signalements Waze de la zone devant vous (quota de l'offre gratuite, voir WazeFr)
+        if (simMode == 0) {
+            val rr = route
+            val ahead = if (rr != null && !previewing) (0..10).mapNotNull { k -> val o = curProg + k * 5000.0; if (o <= rr.len) try { pointAt(rr, o).first } catch (e: Exception) { null } else null } else emptyList()
+            WazeFr.tick(prefs, p.pos, p.speed, ahead) { scope.launch { policeSig = -1; pushHazards(hzProgress) } }
+        }
         val list = reportsActive()
         var sig = list.size
         for (r in list) sig = sig * 31 + (r.t % 100000).toInt()
@@ -7246,10 +7260,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val d = Geo.dist(p.pos, r.pos)
             if (d < 40 || d > 600) continue
             val diff = abs(((Geo.bearing(p.pos, r.pos) - p.heading + 540.0) % 360.0) - 180.0)
-            if (diff < 50 && policeAlerted.add(r.t)) {
+            if (diff < 50 && policeAlerted.add(r.t xor (r.wazeId?.hashCode()?.toLong() ?: 0L))) {
                 chime(android.media.ToneGenerator.TONE_PROP_PROMPT)
-                raiseAlert(if (r.kind == "mobilecam") "camera" else if (r.kind == "traffic") "jam" else "report", "${reportName(r.kind)} signalé devant")
-                speak("${reportName(r.kind)} signalé devant", true)
+                val what = if (r.wazeId != null) "${reportName(r.kind)} signalé sur Waze" else "${reportName(r.kind)} signalé devant"
+                raiseAlert(if (r.kind == "mobilecam") "camera" else if (r.kind == "traffic") "jam" else "report", what)
+                speak(what, true)
             }
         }
     }

@@ -1749,6 +1749,14 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
         SFieldItem("Jeton d'accès Mapbox", prefs.s(PreferenceKeys.MAPBOX_TOKEN, ""), "Utilisez un jeton public actif commençant par pk. (jamais sk.). Si la carte affiche 401, ouvrez account.mapbox.com > Tokens, copiez un jeton actif et vérifiez qu'il a les droits styles:read et fonts:read.",
             placeholder = "Coller un jeton") { prefs.setMapboxToken(it) }
     }
+    // fork FR : signalements Waze (police, accidents) par OpenWeb Ninja
+    SGroup("Signalements Waze", footer = "Police et accidents signalés sur Waze, ajoutés à vos signalements sur la carte et annoncés de la même façon. Clé gratuite sur openwebninja.com (Waze API, offre Basic : 100 requêtes par mois). Pour tenir le quota, une requête seulement en roulant, pour toute la zone devant vous, puis toutes les 45 min ou 40 km, au plus 4 par jour. Source non officielle : peut cesser de marcher.") {
+        SFieldItem("Clé API OpenWeb Ninja", prefs.s(com.headunit.launcher.WazeFr.KEY, ""), placeholder = "Coller une clé", password = true) { prefs.put(com.headunit.launcher.WazeFr.KEY, it.trim()) }
+        if (prefs.s(com.headunit.launcher.WazeFr.KEY, "").isNotBlank()) {
+            SNote("${com.headunit.launcher.WazeFr.used(prefs)}/100 requêtes ce mois-ci · encore ${com.headunit.launcher.WazeFr.allowedToday(prefs)} aujourd'hui" +
+                com.headunit.launcher.WazeFr.status.let { if (it.isNotBlank()) "\nDernière : $it" else "" })
+        }
+    }
     if (engine.hasKey && engine.hasMapbox) SGroup("Itinéraires, recherche et trafic", footer = "Auto utilise Mapbox quand la carte Mapbox est affichée, TomTom sinon. Si celui en cours ne marche plus (limite du jour, clé refusée, panne), l'autre prend le relais tout seul pendant un moment.") {
         SChoice("Utiliser", listOf("auto" to "Auto", "tomtom" to "TomTom", "mapbox" to "Mapbox"), prefs.s(PreferenceKeys.DATAPROV, "auto")) { prefs.put(PreferenceKeys.DATAPROV, it) }
     }

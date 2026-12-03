@@ -134,3 +134,111 @@ object EvCons {
         return (ft * fv).coerceIn(0.9, 1.8)
     }
 }
+
+/**
+ * Fork FR : les signalements Waze (police, accidents) par l'API OpenWeb Ninja (clé de l'utilisateur, offre gratuite :
+ * 100 requêtes par mois). Pour tenir le quota : une requête seulement en roulant, pour toute la zone devant vous (les 50 km
+ * suivants de l'itinéraire, ou environ 30 × 30 km sans itinéraire), puis de nouveau après 45 min ou 40 km ; au plus 95 par
+ * mois et une part équitable par jour (jamais plus de 4). Les signalements s'ajoutent aux vôtres sur la carte et sont annoncés
+ * de la même façon.
+ */
+object WazeFr {
+    const val KEY = "waze_key"
+    private const val MONTH = "waze_month"
+    private const val USED = "waze_used"
+    private const val DAY = "waze_day"
+    private const val DAY_USED = "waze_day_used"
+    private const val MONTH_CAP = 95
+    private const val DAY_MAX = 4
+
+    class Alert(val id: String, val kind: String, val pos: LL, val t: Long)
+
+    @Volatile var alerts: List<Alert> = emptyList(); private set
+    @Volatile var status = ""; private set
+    private val hidden = java.util.Collections.synchronizedSet(HashSet<String>())
+    @Volatile private var busy = false
+    private var lastAt = 0L
+    private var lastPos: LL? = null
+
+    private fun monthNow(): String = java.text.SimpleDateFormat("yyyyMM", java.util.Locale.US).format(java.util.Date())
+    private fun dayNow(): String = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+
+    /** Requêtes utilisées ce mois-ci. */
+    fun used(prefs: Prefs): Int = if (prefs.s(MONTH, "") == monthNow()) prefs.i(USED, 0) else 0
+
+    /** Combien de requêtes sont encore permises aujourd'hui (le reste du mois réparti sur les jours qui restent). */
+    fun allowedToday(prefs: Prefs): Int {
+        val left = MONTH_CAP - used(prefs)
+        if (left <= 0) return 0
+        val cal = java.util.Calendar.getInstance()
+        val daysLeft = cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH) - cal.get(java.util.Calendar.DAY_OF_MONTH) + 1
+        val share = minOf(DAY_MAX, maxOf(1, Math.round(left.toDouble() / daysLeft).toInt()))
+        val today = if (prefs.s(DAY, "") == dayNow()) prefs.i(DAY_USED, 0) else 0
+        return (share - today).coerceAtLeast(0)
+    }
+
+    /** Les signalements encore valables (2 h pour la police, 3 h pour un accident), sauf ceux que vous avez retirés. */
+    fun active(now: Long = System.currentTimeMillis()): List<Alert> =
+        alerts.filter { it.id !in hidden && now - it.t < (if (it.kind == "police") 2 else 3) * 3_600_000L }
+
+    fun hide(id: String) { hidden += id }
+
+    /**
+     * À chaque position. [ahead] : les points de l'itinéraire devant vous (vide sans itinéraire). Renvoie true quand une
+     * réponse vient d'arriver (la carte est alors redessinée).
+     */
+    fun tick(prefs: Prefs, pos: LL, speedMs: Double, ahead: List<LL>, onDone: () -> Unit) {
+        val key = prefs.s(KEY, "").trim()
+        if (key.isEmpty() || busy || speedMs < 8.0 || Net.offline) return
+        val now = System.currentTimeMillis()
+        val moved = lastPos?.let { Geo.dist(it, pos) } ?: Double.MAX_VALUE
+        if (lastAt != 0L && now - lastAt < 45 * 60_000L && moved < 40_000.0) return
+        if (lastAt != 0L && now - lastAt < 10 * 60_000L) return
+        if (allowedToday(prefs) <= 0) { if (!status.startsWith("Quota")) status = "Quota du jour ou du mois atteint (${used(prefs)}/100 ce mois-ci)"; return }
+        lastAt = now; lastPos = pos
+        val pts = if (ahead.size >= 2) ahead else listOf(LL(pos.lat - 0.14, pos.lon - 0.19), LL(pos.lat + 0.14, pos.lon + 0.19))
+        val s = pts.minOf { it.lat } - 0.02; val n = pts.maxOf { it.lat } + 0.02
+        val w = pts.minOf { it.lon } - 0.03; val e = pts.maxOf { it.lon } + 0.03
+        busy = true
+        Thread {
+            try {
+                // compté avant l'envoi : une requête partie compte dans le quota même si la réponse se perd
+                val m = monthNow(); val d = dayNow()
+                prefs.put(USED, (if (prefs.s(MONTH, "") == m) prefs.i(USED, 0) else 0) + 1); prefs.put(MONTH, m)
+                prefs.put(DAY_USED, (if (prefs.s(DAY, "") == d) prefs.i(DAY_USED, 0) else 0) + 1); prefs.put(DAY, d)
+                val f = { v: Double -> String.format(java.util.Locale.US, "%.5f", v) }
+                val url = "https://api.openwebninja.com/waze/alerts-and-jams?bottom_left=${f(s)},${f(w)}&top_right=${f(n)},${f(e)}" +
+                    "&max_alerts=200&max_jams=0&alert_types=POLICE,ACCIDENT"
+                Net.check()
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 15000; c.readTimeout = 25000
+                c.setRequestProperty("x-api-key", key)
+                val code = c.responseCode
+                if (code != 200) {
+                    status = when (code) { 401, 403 -> "Clé refusée (erreur $code)"; 429 -> "Quota dépassé chez OpenWeb Ninja (erreur 429)"; else -> "Erreur $code" }
+                } else {
+                    val arr = org.json.JSONObject(c.inputStream.bufferedReader().readText()).optJSONObject("data")?.optJSONArray("alerts")
+                    val out = ArrayList<Alert>()
+                    val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val a = arr.optJSONObject(i) ?: continue
+                        val la = a.optDouble("latitude", Double.NaN); val lo = a.optDouble("longitude", Double.NaN)
+                        if (la.isNaN() || lo.isNaN()) continue
+                        val kind = if (a.optString("type") == "POLICE") "police" else "accident"
+                        val t = try { iso.parse(a.optString("publish_datetime_utc").take(19))?.time } catch (e: Exception) { null } ?: System.currentTimeMillis()
+                        out += Alert(a.optString("alert_id").ifBlank { "$la,$lo,$t" }, kind, LL(la, lo), t)
+                    }
+                    // les anciens d'ailleurs sont gardés s'ils sont encore valables (le trajet du retour, par exemple)
+                    val ids = out.map { it.id }.toHashSet()
+                    alerts = (out + alerts.filter { it.id !in ids }).filter { System.currentTimeMillis() - it.t < 3 * 3_600_000L }.take(400)
+                    status = "${out.count { it.kind == "police" }} police, ${out.count { it.kind == "accident" }} accidents · ${used(prefs)}/100 requêtes ce mois-ci"
+                }
+            } catch (e: Exception) {
+                status = "Échec : ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                busy = false
+                try { onDone() } catch (e: Exception) { }
+            }
+        }.start()
+    }
+}

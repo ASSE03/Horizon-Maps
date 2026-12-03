@@ -5,6 +5,7 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Signalements Waze (police, accidents) avec une clé OpenWeb Ninja gratuite (Réglages › Clés et comptes › Signalements Waze) : affichés avec vos signalements et annoncés de la même façon ; requêtes limitées pour tenir dans les 100 par mois de l'offre gratuite.
 - À pied ou à vélo vers n'importe quel lieu : boutons À pied et Vélo sur la fiche du lieu et dans le choix de l'itinéraire, avec indications vocales (réglable dans Son et voix › Instructions).
 - Jour et nuit : un choix « Crépuscule » (aussi dans le menu rapide de la carte et sur Android Auto).
 - Radars feu rouge d'OpenStreetMap, annoncés « Radar feu rouge ».
