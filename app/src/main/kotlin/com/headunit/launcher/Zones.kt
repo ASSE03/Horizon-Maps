@@ -18,7 +18,9 @@ object Zones {
     }
 
     @Volatile private var cache: List<Zone>? = null
-    @Volatile private var fetching = false
+    private val lock = Any()
+    /** Counts finished downloads, so a tap on Update during the automatic one waits for it rather than starting a second. */
+    @Volatile private var done = 0
     @Volatile var status = ""
 
     private fun file(ctx: Context) = File(ctx.filesDir, "zones.json")
@@ -90,46 +92,52 @@ object Zones {
 
     /** Downloads the zones for Great Britain and France (fork FR : ZFE françaises incluses) (blocking: call it off the main thread). */
     fun fetch(ctx: Context) {
-        if (fetching) return
-        fetching = true
-        try { File(ctx.filesDir, "zones.try").writeText(System.currentTimeMillis().toString()) } catch (e: Exception) { }
-        try {
-            val q = "[out:json][timeout:90];(relation[\"boundary\"~\"^(low_emission_zone|congestion_charge|clean_air_zone)$\"](41.3,-8.7,60.9,9.6);" +
-                "way[\"boundary\"~\"^(low_emission_zone|congestion_charge|clean_air_zone)$\"](41.3,-8.7,60.9,9.6););out geom;"
-            val els = Overpass.query(q, 15000, 120000, 1)
-            val out = JSONArray()
-            var n = 0
-            for (i in 0 until els.length()) {
-                val e = els.getJSONObject(i)
-                val tags = e.optJSONObject("tags") ?: JSONObject()
-                val name = tags.optString("name").ifBlank { tags.optString("official_name") }.ifBlank { "Zone à faibles émissions" }
-                val ways = ArrayList<List<LL>>()
-                if (e.optString("type") == "way") {
-                    val g = e.optJSONArray("geometry") ?: continue
-                    ways += (0 until g.length()).map { k -> g.getJSONObject(k).let { LL(it.getDouble("lat"), it.getDouble("lon")) } }
-                } else {
-                    val ms = e.optJSONArray("members") ?: continue
-                    for (k in 0 until ms.length()) {
-                        val m = ms.getJSONObject(k)
-                        if (m.optString("type") != "way" || m.optString("role") == "inner") continue
-                        val g = m.optJSONArray("geometry") ?: continue
-                        ways += (0 until g.length()).mapNotNull { j -> g.optJSONObject(j)?.let { LL(it.getDouble("lat"), it.getDouble("lon")) } }
-                    }
+        val seen = done
+        synchronized(lock) {
+            if (done != seen) return   // one finished while we waited: its result stands
+            try {
+                // the first try can fail while the map servers are busy and the second works (desko1973, #568), so try once more by itself
+                try { download(ctx) } catch (e: Exception) { Thread.sleep(5000); download(ctx) }
+            } catch (e: Exception) {
+                status = "Échec du téléchargement des zones : " + (e.message ?: e.javaClass.simpleName).take(120)
+            } finally { done++ }
+        }
+    }
+
+    private fun download(ctx: Context) {
+        val q = "[out:json][timeout:90];(relation[\"boundary\"~\"^(low_emission_zone|congestion_charge|clean_air_zone)$\"](41.3,-8.7,60.9,9.6);" +
+            "way[\"boundary\"~\"^(low_emission_zone|congestion_charge|clean_air_zone)$\"](41.3,-8.7,60.9,9.6););out geom;"
+        val els = Overpass.query(q, 15000, 120000, 3)
+        val out = JSONArray()
+        var n = 0
+        for (i in 0 until els.length()) {
+            val e = els.getJSONObject(i)
+            val tags = e.optJSONObject("tags") ?: JSONObject()
+            val name = tags.optString("name").ifBlank { tags.optString("official_name") }.ifBlank { "Zone à faibles émissions" }
+            val ways = ArrayList<List<LL>>()
+            if (e.optString("type") == "way") {
+                val g = e.optJSONArray("geometry") ?: continue
+                ways += (0 until g.length()).map { k -> g.getJSONObject(k).let { LL(it.getDouble("lat"), it.getDouble("lon")) } }
+            } else {
+                val ms = e.optJSONArray("members") ?: continue
+                for (k in 0 until ms.length()) {
+                    val m = ms.getJSONObject(k)
+                    if (m.optString("type") != "way" || m.optString("role") == "inner") continue
+                    val g = m.optJSONArray("geometry") ?: continue
+                    ways += (0 until g.length()).mapNotNull { j -> g.optJSONObject(j)?.let { LL(it.getDouble("lat"), it.getDouble("lon")) } }
                 }
-                val rings = stitch(ways).map { thin(it, 400) }
-                if (rings.isEmpty()) continue
-                val ra = JSONArray()
-                for (r in rings) { val pa = JSONArray(); for (p in r) { pa.put(Math.round(p.lat * 1e5) / 1e5); pa.put(Math.round(p.lon * 1e5) / 1e5) }; ra.put(pa) }
-                out.put(JSONObject().put("n", name).put("r", ra))
-                n++
             }
-            file(ctx).writeText(out.toString())
-            cache = null
-            all(ctx)
-            if (n == 0) status = "Aucune zone trouvée dans les données de la carte"
-        } catch (e: Exception) {
-            status = "Échec du téléchargement des zones : " + (e.message ?: e.javaClass.simpleName).take(120)
-        } finally { fetching = false }
+            val rings = stitch(ways).map { thin(it, 400) }
+            if (rings.isEmpty()) continue
+            val ra = JSONArray()
+            for (r in rings) { val pa = JSONArray(); for (p in r) { pa.put(Math.round(p.lat * 1e5) / 1e5); pa.put(Math.round(p.lon * 1e5) / 1e5) }; ra.put(pa) }
+            out.put(JSONObject().put("n", name).put("r", ra))
+            n++
+        }
+        file(ctx).writeText(out.toString())
+        cache = null
+        all(ctx)
+        if (n == 0) status = "Aucune zone trouvée dans les données de la carte"
     }
 
     fun inside(z: Zone, p: LL): Boolean {

@@ -420,6 +420,8 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         androidx.compose.runtime.SideEffect { if (engine.alertsUnderTurn != routeSheet) engine.alertsUnderTurn = routeSheet }
         // (out of the way while you search, look at a place, or browse places of a kind nearby)
         val walking = engine.walk != null
+        // places found by a round button (Fuel, Food...): their list takes the bottom panel's place, with the map above showing where they are
+        val nearbySheet = !walking && sheetMode && engine.nearbyKind != null && !engine.stopMode
         val homeSheetUp = !walking && sheetMode && q.isEmpty() && engine.results.isEmpty() && engine.here == null && engine.nearbyKind == null && engine.chain == null && !engine.chainBusy
         // Settings › Trip card › On an upright screen › Search bar at the bottom: the search is a bar just above the home sheet, within
         // reach, with its results above it and the keyboard under it. While a place's card, a list of places nearby or "all locations"
@@ -546,7 +548,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                                     // (portrait on a route: one slim line while the turn is far off, about 2 km, and the full card as it
                                     // comes up, a little either side so it can't flicker, as on Android Auto)
                                     val slimHold = remember { booleanArrayOf(false) }
-                                    slimHold[0] = if (t.dist > 2100.0) true else if (t.dist < 1900.0) false else slimHold[0]
+                                    // (Settings > Screen & sizes > Full turn card when the turn is far off: never slim, desko1973 #574)
+                                    val fullFar = engine.prefs.b(PreferenceKeys.TURN_FULL_FAR, false)
+                                    slimHold[0] = if (fullFar) false else if (t.dist > 2100.0) true else if (t.dist < 1900.0) false else slimHold[0]
                                     // (one under the other: inside the animated block they were drawn on top of each other, so a warning
                                     // "under" the turn card covered its top, the turn and the distance)
                                     Column {
@@ -584,7 +588,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     }
                 }
             }
-            if (engine.nearbyKind != null && (!previewing || engine.stopMode)) NearbyCard(engine)
+            if (engine.nearbyKind != null && (!previewing || engine.stopMode) && !nearbySheet) NearbyCard(engine)
         }
 
         // ---- right side: the map buttons grouped in one panel at the top, zoom under it, and Settings beside it
@@ -829,7 +833,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
         val speedAtEff = if (speedCrowded) (if (speedAt == "left") "right" else "left") else speedAt
         // (Card positions: on the other side if chosen, and lifted above the trip card when they share a corner)
         val speedShareTrip = !narrow && tripPx > 0 && tripAt == speedAt
-        if (!previewing && !altFocus && !hudOff && !(sheetMode && sheetRoom < 150.dp)) Box(
+        // (not on a walk or a bike ride, or its arrival card: speed limits are for driving, and it peeked out from under the walk's bar)
+        val walkUp = walking || engine.walkDone != null
+        if (!previewing && !altFocus && !hudOff && !walkUp && !(sheetMode && sheetRoom < 150.dp)) Box(
             when {
                 // Right by default for right-hand drive; left by default for left-hand drive.
                 routeSheet -> Modifier.align(if (speedAtEff == "left") Alignment.BottomStart else Alignment.BottomEnd)
@@ -848,7 +854,7 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
             CompositionLocalProvider(LocalDensity provides Density(baseSpeedDensity.density * speedSize, baseSpeedDensity.fontScale)) { ImmSpeed(engine) }
         }
         // (for the road name pill along the bottom: how much room the speedometer takes in its corner, #421)
-        val speedCorner = if (!previewing && !altFocus && !hudOff && (routeSheet || speedOnCardSide || (speedPos != "top" && speedPos != "middle")))
+        val speedCorner = if (!previewing && !altFocus && !hudOff && !walkUp && (routeSheet || speedOnCardSide || (speedPos != "top" && speedPos != "middle")))
             with(dens) { speedWPx.toDp() }.value.toInt() else 0
         androidx.compose.runtime.SideEffect { if (engine.speedCornerDp != speedCorner) engine.speedCornerDp = speedCorner }
 
@@ -879,6 +885,9 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                     if (sheetBelow) HomeSheet(engine, engine.prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.showing(), screenH,
                         { engine.prefs.put("settingscat", 12); sheet = false; onSettings() }) { try { focus.requestFocus() } catch (_: Exception) { } }
                 }
+            } else if (nearbySheet) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { tripPx = it.height; tripWPx = it.width }
+                .onGloballyPositioned { report(1, it.boundsInParent()) }) {
+                NearbyCard(engine, sheet = true, screenH = screenH)
             } else if (homeSheetUp) Box(Modifier.align(Alignment.BottomCenter).widthIn(max = com.headunit.launcher.ScreenFit.UPRIGHT_CARD_W.dp).fillMaxWidth().onSizeChanged { tripPx = it.height; tripWPx = it.width }
                 .onGloballyPositioned { report(1, it.boundsInParent()) }) {
                 // (in the trip card's place: everything that keeps clear of the trip card, the speed, re-centre and your arrow, keeps
@@ -971,6 +980,13 @@ private fun MapScreen(engine: NavEngine, onSettings: () -> Unit) {
                 if (!routing && engine.walk == null && engine.following && kotlin.math.abs(engine.zoomOffset) > 0.01) ImmPill("En faire mon zoom par défaut", { engine.saveZoomAsDefault() }, Icons.Rounded.ZoomIn)
             }
         }
+
+        // ---- the road name at the bottom while following a route, where the re-centre button goes (that hides it), when
+        // Settings › While driving › Where the road name goes is "At the bottom" (it sat on the 3D car for marcpapi-dotcom, #582)
+        if (routing && engine.prefs.s(com.headunit.launcher.PreferenceKeys.ROAD_NAME_AT, "arrow") == "bottom" && !altFocus && engine.following &&
+            !engine.zoomedAway() && engine.arrival == null && engine.walk == null && !engine.stoppedOverview && !engine.deadReckoning)
+            RouteRoadPill(engine, Modifier.align(Alignment.BottomCenter).padding(bottom = (if (narrow && tripPx > 0) tripH + 10.dp else 18.dp) + mediaLift)
+                .padding(horizontal = if (engine.speedCornerDp == 0) 16.dp else (engine.speedCornerDp + 24).dp))
 
         // (fork FR : plus de bulle « Trafic autour de vous » : elle recouvrait la barre de recherche ; la vue du trafic à l'arrêt reste)
 
@@ -1852,7 +1868,9 @@ internal fun ImmTurnCard(
         val thenIcon = t.thenManeuver != null && engine.prefs.s(PreferenceKeys.THEN_STYLE, "row") == "icon"
         // anything under the writing (the Then line, lanes, lane advice, hazards): if not, the room above and below is balanced
         val laneOn = engine.prefs.b(PreferenceKeys.LANE_STRIP, true)
-        val heroOn = !car && laneOn && engine.prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "hero" && (t.lanes?.lanes?.size ?: 0) >= 2 && t.dist < 900.0
+        // (the road picture under the card, or the small strip: "hero" and "modern", earlier pictures, show as the road picture now, #575)
+        val bigLanes = engine.prefs.s(PreferenceKeys.LANE_STYLE, "hero") != "classic"
+        val heroOn = !car && laneOn && bigLanes && (t.lanes?.lanes?.size ?: 0) >= 2 && t.dist < 900.0
         val hasBelow = ((!compact || car) && t.thenManeuver != null && !thenIcon) || ((!compact || car) && laneOn && t.lanes != null) ||
             (!compact && !heroOn && !(car && t.lanes != null && laneOn) && t.laneAdvice != null) || footer != null
         val topB = (if (compact) 9.dp else 16.dp) * padK
@@ -1915,14 +1933,16 @@ internal fun ImmTurnCard(
         if ((!compact || car) && engine.prefs.b(PreferenceKeys.LANE_STRIP, true)) t.lanes?.let { ls ->
             // lane hero view: before a complex junction the lanes grow into a big picture with yours lit; simple ones keep the strip
             // (not in Android Auto: the big lane picture made the card grow to fill much of a car screen as soon as a junction came up)
-            val hero = !car && engine.prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "hero" && ls.lanes.size >= 2 && t.dist < 900.0
+            val hero = !car && bigLanes && ls.lanes.size >= 2 && t.dist < 900.0
             // (a short, wide screen, like a phone held sideways: a lower lane picture, so the turn card no longer reaches down behind
             // the trip card and hides the "Then" line, fahadfadi)
             val shortScreen = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp < 450 && it.screenWidthDp > it.screenHeightDp }
-            if (hero) FixedSides { LaneHero(ls, t.maneuver, if (car) null else t.laneAdvice, canvasH = if (shortScreen) 60.dp else 118.dp) }
+            // (the Road picture follows Settings > Sizes > Turn card height, and sits lower on a short screen)
+            val laneK = engine.prefs.i(PreferenceKeys.TURN_HEIGHT, 100).coerceIn(70, 130) / 100f
+            if (hero) FixedSides { LaneRoad(ls, t.maneuver, if (car) null else t.laneAdvice, k = if (shortScreen) laneK * 0.75f else laneK) }
             else Box(Modifier.fillMaxWidth().background(TealDeep).padding(vertical = 4.dp), contentAlignment = Alignment.Center) { FixedSides { LaneRow(ls, t.maneuver, t.dist < 400.0) } }
         }
-        val heroShown = !car && engine.prefs.b(PreferenceKeys.LANE_STRIP, true) && engine.prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "hero" && (t.lanes?.lanes?.size ?: 0) >= 2 && t.dist < 900.0
+        val heroShown = !car && engine.prefs.b(PreferenceKeys.LANE_STRIP, true) && bigLanes && (t.lanes?.lanes?.size ?: 0) >= 2 && t.dist < 900.0
         if (!compact && !heroShown && !(car && t.lanes != null && engine.prefs.b(PreferenceKeys.LANE_STRIP, true))) t.laneAdvice?.let { Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().background(TealDeep).padding(horizontal = 18.dp, vertical = 6.dp)) }
         // (the "then" line stays on a small car screen too)
         if ((!compact || car) && t.thenManeuver != null && !thenIcon) {

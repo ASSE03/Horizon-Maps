@@ -5,6 +5,15 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Choix de l'itinéraire redessiné : un seul panneau plein ; Départ, Étapes et « ⋯ » (favori, domicile, travail, enregistrer, envoyer à la voiture, survol) s'ouvrent sous leur bouton ; la démo du fork (départ au choix, vitesse ×1 à ×8) est dans « ⋯ ».
+- Lieux sur la carte : stations-service, bornes et parkings en icônes nettes qui restent en conduisant (Réglages › Sur la carte › Lieux sur la carte).
+- Lieux proches (boutons ronds) affichés sur la carte avec des numéros.
+- Emplacement du nom de la route : sous la flèche, en bas, ou désactivé (Réglages › En conduisant).
+- Vue rapprochée de la route avec le marquage des voies (Réglages › Carte de direction › Voies et carrefours).
+- Carte de direction complète quand le virage est loin (désactivé : une ligne fine pour voir plus de carte).
+- Alertes police (police qui règle la circulation) réglables à part.
+- Écran conducteur : même apparence que l'écran principal (réglage dans Android Auto), position de la carte de direction réglable, bords lissés, carte OpenStreetMap sans jeton Mapbox.
+- À pied et à vélo : boussole (la flèche et la carte tournent quand on est lent ou arrêté), heure d'arrivée, annonce à 200 m à vélo, continue téléphone en poche.
 - Signalements Waze (police, accidents) avec une clé OpenWeb Ninja gratuite (Réglages › Clés et comptes › Signalements Waze) : affichés avec vos signalements et annoncés de la même façon ; requêtes limitées pour tenir dans les 100 par mois de l'offre gratuite.
 - À pied ou à vélo vers n'importe quel lieu : boutons À pied et Vélo sur la fiche du lieu et dans le choix de l'itinéraire, avec indications vocales (réglable dans Son et voix › Instructions).
 - Jour et nuit : un choix « Crépuscule » (aussi dans le menu rapide de la carte et sur Android Auto).
@@ -203,6 +212,13 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Guidage par voie : une image de la route en perspective avec les flèches peintes remplace la grande vue des voies.
+- Flèche plus petite par défaut (180 %). Flèche de rond-point alignée sur des sorties à 45°.
+- Recherche : premiers résultats affichés tout de suite ; les résultats qui nomment la ville tapée en premier.
+- Itinéraire bis : repart d'où vous êtes.
+- Trafic TomTom : raison affichée si refusé, pause après plusieurs refus.
+- Fiche du lieu plus courte (petits boutons sur une ligne, distance et arrivée sous le nom).
+- Chargement des traductions plus léger au démarrage (seulement le français).
 - Clés et comptes : la clé Met Office (météo du Royaume-Uni) est retirée ; la météo vient d'Open-Meteo.
 - Android Auto : vitesse calculée quand le GPS de la voiture n'en envoie pas (la flèche ne prend plus de retard) ; plus rapide au démarrage.
 - Android Auto : un itinéraire plus rapide se propose avec les boutons Changer / Garder.

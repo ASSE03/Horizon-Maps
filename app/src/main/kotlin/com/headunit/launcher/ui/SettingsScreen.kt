@@ -506,12 +506,17 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
         if (prefs.b(PreferenceKeys.FAVS_ON_MAP, true))
             SSlider("Icônes des lieux enregistrés", prefs.i(PreferenceKeys.SAVED_ICON_SIZE, 100).coerceIn(50, 250).toFloat(), 50f..250f, "%", steps = 39, reset = 100f) { prefs.put(PreferenceKeys.SAVED_ICON_SIZE, it) }
     }
-    SGroup("Trafic") {
-        SToggle(prefs, "Trafic en direct", "traffic", true)
-        SToggle(prefs, "Vue du trafic à l'arrêt", PreferenceKeys.STOPPED_OVERVIEW, true, "Après 30 secondes d'arrêt (feu, file), la carte recule pour montrer le trafic autour de vous vu de dessus, et revient quand vous repartez")
-        SToggle(prefs, "Trafic uniquement sur l'itinéraire pendant le guidage", "routetrafficonly", false, "Désactivé : le trafic des routes autour de vous s'affiche aussi, comme dans Google Maps")
-        SToggle(prefs, "Trafic fluide en vert", PreferenceKeys.TRAFFIC_GREEN, false, "Grands axes fluides en vert, en plus du trafic ralenti en orange et rouge")
-        SToggle(prefs, "Couleurs du trafic fondues", PreferenceKeys.BLEND_TRAFFIC, true, "Sur le tracé et la barre du trajet, les couleurs du trafic se fondent l'une dans l'autre au lieu de changer par paliers")
+    // (the map's own shop labels rest while you drive; these three stay, as their own clear icons, desko1973 #577)
+    SGroup(L.t("Places on the map"), footer = L.t("Clear icons that stay on while you drive, on every screen")) {
+        SToggle(prefs, L.t("Petrol stations"), PreferenceKeys.POI_FUEL, true)
+        SToggle(prefs, L.t("Chargers"), PreferenceKeys.POI_EV, true)
+        SToggle(prefs, L.t("Car parks"), PreferenceKeys.POI_PARK, false)
+    }
+    SGroup(L.t("Traffic")) {
+        SToggle(prefs, L.t("Live traffic"), "traffic", true)
+        SToggle(prefs, L.t("Only show traffic on your route while navigating"), "routetrafficonly", false, L.t("Off shows traffic on the roads around you too, as Google Maps does"))
+        SToggle(prefs, L.t("Light traffic in green"), PreferenceKeys.TRAFFIC_GREEN, false, L.t("Free-flowing main roads shown green, as well as slow traffic in amber and red"))
+        SToggle(prefs, L.t("Blend traffic colours"), PreferenceKeys.BLEND_TRAFFIC, true, L.t("On your route line and the trip card's route bar, the traffic colours run into each other instead of changing in steps"))
     }
     SGroup("Sur votre itinéraire") {
         SToggle(prefs, "Feux tricolores", "signals", true, if (prefs.b(PreferenceKeys.SIGNALS, true)) "Seulement ceux de votre itinéraire. Actuellement : " + engine.map.signalInfo() else null)
@@ -620,8 +625,8 @@ private fun ArrowSection(prefs: Prefs, engine: NavEngine) {
             "#1FC7A6" to "Bleu canard", "#3DDC84" to "Vert", "#B5E34A" to "Vert citron", "#FFD54A" to "Jaune", "#FF9A3C" to "Orange", "#FF4D5E" to "Rouge",
             "#FF6FB5" to "Rose", "#A56BFF" to "Violet",
         ), prefs.s(PreferenceKeys.ARROW_COLOUR, "#F2F2F6")) { prefs.put(PreferenceKeys.ARROW_COLOUR, it) }
-        SSlider(if (ownShape) "Taille du modèle" else if (shapeCar) "Taille de la voiture" else if (loc == "custom") "Taille de l'image" else "Taille de la flèche", prefs.s(PreferenceKeys.ARROW_PERCENT, "240").toFloatOrNull() ?: 240f, 60f..500f, "%", reset = 240f) { prefs.put(PreferenceKeys.ARROW_PERCENT, it.toString()) }
-        SToggle(prefs, "Faisceau des phares la nuit", PreferenceKeys.BEAM, true, "Un doux cône de lumière sur la route devant vous la nuit, en roulant")
+        SSlider(if (ownShape) L.t("Model size") else if (shapeCar) L.t("Car size") else if (loc == "custom") L.t("Picture size") else L.t("Arrow size"), prefs.s(PreferenceKeys.ARROW_PERCENT, PreferenceKeys.ARROW_PERCENT_DEFAULT.toString()).toFloatOrNull() ?: PreferenceKeys.ARROW_PERCENT_DEFAULT.toFloat(), 60f..500f, "%", reset = PreferenceKeys.ARROW_PERCENT_DEFAULT.toFloat()) { prefs.put(PreferenceKeys.ARROW_PERCENT, it.toString()) }
+        SToggle(prefs, L.t("Headlight beam at night"), PreferenceKeys.BEAM, true, L.t("A soft cone of light on the road ahead of you after dark, while you're moving"))
     }
     SGroup("Position de la flèche") {
         SToggle(prefs, "Garder la flèche sur la route sans itinéraire", "snaproad", true)
@@ -808,16 +813,18 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
     SGroup("Carte de direction") {
         SChoice("Couleur de la carte de direction", listOf("green" to "Vert", "black" to "Noir", "grey" to "Gris foncé", "navy" to "Bleu marine", "purple" to "Violet", "signs" to "Comme les panneaux"),
             prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs"),
-            if (prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs") == "signs") "La carte prend la couleur des panneaux là où vous roulez : bleu sur autoroute en France, la couleur habituelle ailleurs"
-            else "La couleur derrière la prochaine direction. Le texte reste blanc", wrap = true) { prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it) }
-        SToggle(prefs, "Panneaux de direction sur la carte", "uksigns", true, "Aux sorties : numéro de sortie, routes et villes, comme sur les panneaux (style français, britannique au Royaume-Uni)")
-        SToggle(prefs, "Carte de direction animée", "livecard", true, "Grandit et s'illumine à l'approche du virage")
-        SToggle(prefs, "Guidage par voie sur la carte de direction", "lanestrip", true)
-        if (prefs.b(PreferenceKeys.LANE_STRIP, true)) SChoice("Style du guidage par voie", listOf("hero" to "Grande vue des voies", "classic" to "Bandeau classique"), prefs.s(PreferenceKeys.LANE_STYLE, "hero"),
-            if (prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "hero") "Avant les carrefours à deux voies ou plus, la carte de direction affiche un grand schéma des voies avec la vôtre en surbrillance" else "Le petit bandeau de voies à chaque carrefour") { prefs.put(PreferenceKeys.LANE_STYLE, it) }
-        SChoice("Direction suivante sur la carte", listOf("close" to "Si proche", "always" to "Toujours", "off" to "Désactivé"), prefs.s(PreferenceKeys.THEN_MODE, "close"),
-            when (prefs.s(PreferenceKeys.THEN_MODE, "close")) { "close" -> "Seulement quand la direction suivante arrive juste après (dans les 15 secondes environ)"; "always" -> "La direction d'après, tout le temps"; else -> null }) { prefs.put(PreferenceKeys.THEN_MODE, it) }
-        if (prefs.s(PreferenceKeys.THEN_MODE, "close") != "off") SChoice("Affichée comme", listOf("row" to "Une ligne sous la carte", "icon" to "Une petite flèche"), prefs.s(PreferenceKeys.THEN_STYLE, "row")) { prefs.put(PreferenceKeys.THEN_STYLE, it) }
+            if (prefs.s(PreferenceKeys.TURN_CARD_COLOUR, "signs") == "signs") L.t("The card takes the colour of the road signs where you're driving: motorway colour on motorways, the usual colour elsewhere")
+            else L.t("The colour behind the next turn. The writing stays white"), wrap = true) { prefs.put(PreferenceKeys.TURN_CARD_COLOUR, it) }
+        SToggle(prefs, L.t("Road signs on the turn card"), "uksigns", true)
+        SToggle(prefs, L.t("Living turn card"), "livecard", true, L.t("Grows and glows as the turn gets close"))
+        SToggle(prefs, L.t("Lane guidance on the turn card"), "lanestrip", true)
+        if (prefs.b(PreferenceKeys.LANE_STRIP, true)) SChoice(L.t("Lane guidance style"), listOf("road" to L.t("Road picture"), "classic" to L.t("Classic strip")),
+            if (prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "classic") "classic" else "road",
+            if (prefs.s(PreferenceKeys.LANE_STYLE, "hero") == "classic") L.t("The small lane strip at every junction")
+            else L.t("The road ahead in perspective with the arrows painted on it and the lane you need lit")) { prefs.put(PreferenceKeys.LANE_STYLE, it) }
+        SChoice(L.t("Next turn on the turn card"), listOf("close" to L.t("When close"), "always" to L.t("Always"), "off" to L.t("Off")), prefs.s(PreferenceKeys.THEN_MODE, "close"),
+            when (prefs.s(PreferenceKeys.THEN_MODE, "close")) { "close" -> L.t("Only when the turn after comes straight after (within about 15 seconds)"); "always" -> L.t("The turn after the next one, all the time"); else -> null }) { prefs.put(PreferenceKeys.THEN_MODE, it) }
+        if (prefs.s(PreferenceKeys.THEN_MODE, "close") != "off") SChoice(L.t("Shown as"), listOf("row" to L.t("A line under the card"), "icon" to L.t("A small arrow")), prefs.s(PreferenceKeys.THEN_STYLE, "row")) { prefs.put(PreferenceKeys.THEN_STYLE, it) }
     }
     SGroup("Voies et carrefours") {
         SToggle(prefs, "Images des échangeurs", PreferenceKeys.JUNCTION_PICS, false, "Les images Mapbox des échangeurs d'autoroute, avec les voies à prendre, dans le dernier kilomètre. Seulement là où Mapbox en a, et pour les comptes Mapbox auxquels il les propose")
@@ -831,8 +838,9 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
             },
             listOf("lit" to "Voie éclairée", "closeup" to "Vue rapprochée", "sign" to "Panneau"), prefs.s(PreferenceKeys.LANE_MAP_STYLE, "lit"), { id, c -> lanePicture(id, c) },
         ) { prefs.put(PreferenceKeys.LANE_MAP_STYLE, it) }
-        SToggle(prefs, "Zoomer sur les voies avant une intersection", "laneview", true)
-        SToggle(prefs, "Intersection en gros plan", "junctionview", true, "Aux bretelles, sorties d'autoroute, bifurcations et séparations de voies, la vue se rapproche et s'aplatit un peu sur les 200 derniers mètres")
+        SToggle(prefs, L.t("Zoom in on lanes before a junction"), "laneview", true)
+        SToggle(prefs, L.t("Junction close-up"), "junctionview", true, L.t("At slip roads, motorway exits, forks and lane splits the view moves closer and a little flatter for the last 200 m"))
+        SToggle(prefs, L.t("Close road view"), PreferenceKeys.CLOSE_VIEW, false, L.t("Keeps the map close behind you with the lane markings showing, not just near junctions. It eases back out a little at motorway speeds so you can still see ahead"))
         if (prefs.b(PreferenceKeys.LANE_VIEW, true) || prefs.b(PreferenceKeys.JUNCTION_VIEW, true))
             SChoice("Zoom aux carrefours", listOf("-1" to "Plus loin", "0" to "Habituel", "1" to "Plus proche", "2" to "Au plus près"), prefs.s(PreferenceKeys.JUNCTION_ZOOM, "0"),
                 "Le zoom de la carte sur les virages, les voies et les carrefours. Plus loin montre plus de routes autour ; plus proche aide sur un petit écran") { prefs.put(PreferenceKeys.JUNCTION_ZOOM, it) }
@@ -929,14 +937,15 @@ private fun AlertsSection(prefs: Prefs, engine: NavEngine) {
         if (prefs.b(PreferenceKeys.CAMERA_WARNINGS, true)) SToggle(prefs, "Désactivés là où c'est interdit", "cambanobey", true, "La France, l'Allemagne et la Suisse interdisent les alertes radar : elles s'y coupent d'elles-mêmes")
         SToggle(prefs, "Radars tronçons", "avgzones", true, "Affiche votre moyenne par rapport à la limite")
     }
-    SGroup("Dangers", footer = "Ralentisseurs, écoles, passages à niveau et gués viennent d'OpenStreetMap : certains peuvent manquer.") {
-        SToggle(prefs, "Travaux et incidents", "incidents", true)
-        if (prefs.b("incidents", true)) SToggle(prefs, "Alertes travaux", "roadworkswarn", true, "Désactivé : plus de bandeau ni d'annonce pour les travaux. Accidents et fermetures restent signalés")
-        SToggle(prefs, "Alerte contresens", "wrongway", true, "Si vous vous engagez à contresens dans une rue à sens unique")
-        SToggle(prefs, "Ralentisseurs", "bumps", true)
-        SToggle(prefs, "Virages dangereux", PreferenceKeys.BEND_WARN, true, "Les virages où il faut ralentir sont rayés de jaune sur l'itinéraire, avec une alerte et une vitesse confortable avant chacun")
-        SToggle(prefs, "Écoles aux heures d'entrée et de sortie", "schools", true)
-        SToggle(prefs, "Passages à niveau et gués", "railford", true, "Un panneau et une alerte vocale pour les passages à niveau et les gués de votre itinéraire")
+    SGroup(L.t("Hazards"), footer = L.t("Speed bumps, schools, level crossings and fords come from OpenStreetMap, so some may be missing.")) {
+        SToggle(prefs, L.t("Roadworks and incidents"), "incidents", true)
+        if (prefs.b("incidents", true)) SToggle(prefs, L.t("Roadworks warnings"), "roadworkswarn", true, L.t("Turn off to stop the warning line and voice for roadworks. Accidents and closures still warn"))
+        if (prefs.b("incidents", true)) SToggle(prefs, L.t("Police warnings"), PreferenceKeys.POLICE_WARN, true, L.t("Turn off to stop the warning line and voice for police directing traffic. They stay on the map"))
+        SToggle(prefs, L.t("Wrong-way warning"), "wrongway", true, L.t("If you turn the wrong way into a one-way street"))
+        SToggle(prefs, L.t("Speed bumps"), "bumps", true)
+        SToggle(prefs, L.t("Sharp bends"), PreferenceKeys.BEND_WARN, true, L.t("Bends that need slowing for are striped yellow on the route, with a warning and a comfortable speed before each"))
+        SToggle(prefs, L.t("Schools at school-run times"), "schools", true)
+        SToggle(prefs, L.t("Level crossings and fords"), "railford", true, L.t("A warning sign and a spoken warning for level crossings and fords on your route"))
     }
     SGroup("Zones et rappels") {
         SToggle(prefs, "Zones à faibles émissions (ZFE)", "zonewarn", true)
@@ -1451,8 +1460,9 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
             prefs.put(PreferenceKeys.UI_SCALE, it)
         }
         var mainAdvanced by rememberSaveable { mutableStateOf(false) }
-        SItem(if (mainAdvanced) "Tailles d'affichage avancées" else "Tailles d'affichage avancées", "Réglez chaque élément sans changer l'échelle globale") {
-            SButton(if (mainAdvanced) "Masquer" else "Afficher") { mainAdvanced = !mainAdvanced }
+        SToggle(prefs, L.t("Full turn card when the turn is far off"), PreferenceKeys.TURN_FULL_FAR, false, L.t("Off: one slim line while the turn is still far off, so more map shows"))
+        SItem(if (mainAdvanced) L.t("Advanced display sizes") else L.t("Advanced display sizes"), L.t("Adjust individual elements without changing the overall scale")) {
+            SButton(if (mainAdvanced) L.t("Hide") else L.t("Show")) { mainAdvanced = !mainAdvanced }
         }
         if (mainAdvanced) {
             SSlider("Taille des cartes", prefs.i(PreferenceKeys.MAIN_CARD_SIZE, 100).toFloat(), 70f..150f, "%", sub = "Cartes de direction, de trajet et d'itinéraire", steps = 15, reset = 100f) { prefs.put(PreferenceKeys.MAIN_CARD_SIZE, it) }
@@ -1487,16 +1497,20 @@ private fun ScreenSection(prefs: Prefs, engine: NavEngine) {
 /** What the screen does while you drive (it used to be a group at the end of Screen & sizes, which had grown very long). */
 @Composable
 private fun WhileDrivingSection(prefs: Prefs) {
-    SGroup("En conduisant") {
-        SToggle(prefs, "Nom de la route en conduisant sans itinéraire", "cruise", true)
-        SToggle(prefs, "Ville ou quartier après le nom de la rue", PreferenceKeys.ROAD_AREA, false, "Montre où se trouve la rue, pour celles qui traversent plusieurs communes. Cherché en ligne avec votre jeton Mapbox, environ tous les 250 m")
-        if (prefs.b("cruise", true)) SToggle(prefs, "Direction à côté du nom de la route", PreferenceKeys.CRUISE_HEADING, true, "« Direction E » après la route. Désactivé n'affiche que la route")
-        SToggle(prefs, "Assombrir la carte dans les tunnels", "tunneldim", true)
-        SToggle(prefs, "Moins de boutons en conduisant", "drivesimple", true)
-        if (android.os.Build.VERSION.SDK_INT >= 26) SToggle(prefs, "Image dans l'image", PreferenceKeys.PIP, true, "Sur un téléphone, en guidage : en allant sur l'écran d'accueil ou dans une autre appli, la carte, la prochaine direction et le temps restant restent dans une petite fenêtre")
-        SToggle(prefs, "Horloge sur la carte", PreferenceKeys.CLOCK_MAP, false, "L’heure, avec le compteur de vitesse. Pratique quand la barre d’état de l’autoradio est masquée")
-        SToggle(prefs, "Bloquer la saisie en conduisant", "drivelock", false, "La recherche vocale fonctionne toujours")
-        SToggle(prefs, "Commandes multimédia", PreferenceKeys.MEDIA_BAR, false, "Précédent, lecture / pause et suivant en bas de l'écran pendant que de la musique ou la radio joue sur cet appareil, depuis n'importe quelle appli")
+    SGroup(L.t("While driving")) {
+        // (under your arrow, a steady pill at the bottom, or none: the switch below only ever covered the bottom one, marcpapi-dotcom #582)
+        val nameAt = prefs.s(PreferenceKeys.ROAD_NAME_AT, "arrow")
+        SChoice(L.t("Where the road name goes"), listOf("arrow" to L.t("Under the arrow"), "bottom" to L.t("At the bottom"), "off" to L.t("Off")), nameAt,
+            if (nameAt == "bottom") L.t("A steady pill at the bottom of the screen") else null) { prefs.put(PreferenceKeys.ROAD_NAME_AT, it) }
+        if (nameAt == "arrow") SToggle(prefs, L.t("Road name when driving without a route"), "cruise", true)
+        if (nameAt != "off") SToggle(prefs, L.t("Town or district after the road name"), PreferenceKeys.ROAD_AREA, false, L.t("Shows where the street is, for streets that run through more than one town. Looked up online with your Mapbox key, about every 250 m"))
+        if (nameAt != "off" && (nameAt == "bottom" || prefs.b("cruise", true))) SToggle(prefs, L.t("Heading next to the road name"), PreferenceKeys.CRUISE_HEADING, true, L.t("\"Heading E\" after the road. Off shows just the road"))
+        SToggle(prefs, L.t("Dim the map in tunnels"), "tunneldim", true)
+        SToggle(prefs, L.t("Fewer buttons while driving"), "drivesimple", true)
+        if (android.os.Build.VERSION.SDK_INT >= 26) SToggle(prefs, L.t("Picture in picture"), PreferenceKeys.PIP, true, L.t("On a phone, on a route: going to the home screen or another app keeps the map, the next turn and the time left in a small window"))
+        SToggle(prefs, L.t("Clock on the map"), PreferenceKeys.CLOCK_MAP, false, L.t("The time, with the speedometer. Handy when the head unit's status bar is covered"))
+        SToggle(prefs, L.t("Lock typing while driving"), "drivelock", false, L.t("Voice search still works"))
+        SToggle(prefs, L.t("Media controls"), PreferenceKeys.MEDIA_BAR, false, L.t("Back, play / pause and next at the bottom of the screen while music or radio plays on this device, from any app"))
         if (prefs.b(PreferenceKeys.MEDIA_BAR, false) && com.headunit.launcher.MediaNow.songInfoPossible) {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             // (checked again every couple of seconds while this shows, so it changes when you come back from Android's page)

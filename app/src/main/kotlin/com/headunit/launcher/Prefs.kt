@@ -69,6 +69,8 @@ internal object PreferenceKeys {
     /** The turn card's arrow, height and width (%), on the phone / head unit and on Android Auto (ZarulOfficial #317). */
     const val TURN_ARROW = "turnarrow"
     const val TURN_HEIGHT = "turnheight"
+    /** The full turn card (distance and exit on top, road under it) however far off the turn is, not one slim line beyond about 2 km (desko1973 #574). */
+    const val TURN_FULL_FAR = "turnfullfar"
     const val TURN_WIDTH = "turnwidth"
     const val CAR_TURN_ARROW = "carturnarrow"
     const val CAR_TURN_HEIGHT = "carturnheight"
@@ -96,6 +98,9 @@ internal object PreferenceKeys {
     const val MAPBOX_AUTO_NETWORK = "mbautonet"
     const val MAPBOX_LOGO = "mblogo"
     const val ARROW_PERCENT = "arrowpct"
+    /** The arrow's size when it hasn't been changed, in percent: 180 (it was 240, which looked too big on a fresh install, on head
+     *  units and phones, and on Android Auto, whose arrow is worked out from it). */
+    const val ARROW_PERCENT_DEFAULT = 180
     const val SPEED_SIZE = "speedsize"
     const val THEME = "theme"
     const val NIGHT_FROM = "nightfrom"
@@ -182,6 +187,8 @@ internal object PreferenceKeys {
     const val JUNCTION_VIEW = "junctionview"
     /** How close the lane view and junction close-up come in: "-1" further, "0" usual, "1" closer, "2" closest (#415). */
     const val JUNCTION_ZOOM = "junctionzoom"
+    /** Keeps the map close behind you, lane markings showing, the whole way on a route, not just near junctions (karthikeyansr-lgtm #573). Off by default. */
+    const val CLOSE_VIEW = "closeview"
     const val PERFORMANCE_METER = "perfmeter"
     const val UPDATE_LAST_CHECK = "updlast"
     const val WHATS_NEW_SEEN_VERSION = "whatsnew_seen_version"
@@ -229,6 +236,12 @@ internal object PreferenceKeys {
     const val CRUISE = "cruise"
     /** "Heading E" after the road name in that pill (liamstears: a switch of its own). */
     const val CRUISE_HEADING = "cruise_heading"
+    /** Where the road name goes while driving: "arrow" (under your arrow), "bottom" (a steady pill at the bottom) or "off" (#582). */
+    const val ROAD_NAME_AT = "roadnameat"
+    /** Petrol stations, chargers and car parks as their own icons on the map, which stay on while driving (#577). */
+    const val POI_FUEL = "poifuel"
+    const val POI_EV = "poiev"
+    const val POI_PARK = "poipark"
     /** A portrait screen with no route: just the search bar at the top, and your places, music and notices in a sheet along the bottom. */
     const val PORTRAIT_SHEET = "portraitsheet"
     const val DATAPROV = "dataprov"
@@ -294,6 +307,8 @@ internal object PreferenceKeys {
     const val PLACE_HOME = "place_home"
     const val PLANNED = "planned"
     const val POLICEALERTS = "policealerts"
+    /** Warnings for the traffic service's "Police directing traffic" incidents (on by default; Settings > Alerts > Hazards). */
+    const val POLICE_WARN = "policewarn"
     const val POLICEREP = "policerep"
     const val PREDICT = "predict"
     const val QUICKLIST = "quicklist"
@@ -371,6 +386,10 @@ internal object PreferenceKeys {
     const val CAR_GPS = "cargps"
     /** The writing on the driver's display (the turn, time left, distance and arrival): -1 smaller, 0 normal (bigger than it was), 1 larger, 2 largest. */
     const val CLUSTER_TEXT = "clustertext"
+    /** Where the turn card sits on the driver's display: 0 (top, as it always was) to 100 (bottom) percent of the part the car shows. */
+    const val CLUSTER_CARD_POS = "clustercardpos"
+    /** The driver's display shows the main car screen's map and colours, kept flat (on by default); off: Mapbox's plain driving map. */
+    const val CLUSTER_SAME_LOOK = "clustersamelook"
     /** The speed camera badge's size on the map, in percent (50 to 350, 100 as it always was). */
     const val CAM_SIZE = "camsize"
     /** Roadworks, closures and hazard signs on the map (50 to 300%; Strong_Force1302, Reddit). */
@@ -734,11 +753,11 @@ fun Prefs.locatorSpec(): Pair<String, String> {
 @Volatile var carScreenFit: Float = 1f
 
 /**
- * The arrow's size on the Android Auto map: the app's arrow size, normalised for the smaller car surface (so the 240% main-app
+ * The arrow's size on the Android Auto map: the app's arrow size, normalised for the smaller car surface (so the main app's
  * default doesn't make an enormous arrow there), times the car screen's own "Navigation arrow size".
  */
 fun Prefs.carArrowScale(): Float =
-    carScreenFit * ((s(PreferenceKeys.ARROW_PERCENT, "240").toIntOrNull() ?: 240) / 100f).coerceIn(0.6f, 5f) * 0.9f * (i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f)
+    carScreenFit * ((s(PreferenceKeys.ARROW_PERCENT, PreferenceKeys.ARROW_PERCENT_DEFAULT.toString()).toIntOrNull() ?: PreferenceKeys.ARROW_PERCENT_DEFAULT) / 100f).coerceIn(0.6f, 5f) * 0.9f * (i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180) / 100f)
 
 /** Settings > Map > Map detail: "full", "lite" or "lightest" (the old "Light map" switch counts as lite). */
 fun Prefs.mapDetail(): String = s(PreferenceKeys.MAP_DETAIL, if (b(PreferenceKeys.MAP_LITE, false) || !DeviceClass.strong()) "lite" else "full")

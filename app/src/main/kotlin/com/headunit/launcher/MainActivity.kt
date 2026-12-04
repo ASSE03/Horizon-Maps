@@ -35,7 +35,8 @@ class MainActivity : ComponentActivity() {
 
     /** A route is being followed (not just previewed) or the demo drive is on, so guidance should carry on when another app is in front. */
     private var idleStopped = false
-    private fun guiding() = (engine.route != null && !engine.previewing) || engine.simMode != 0
+    // (a walk or a ride too: its GPS and voice went quiet as soon as the phone went in a pocket)
+    private fun guiding() = (engine.route != null && !engine.previewing) || engine.simMode != 0 || engine.walk != null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
                 prefs.put(PreferenceKeys.MEDIA_BAR, prefs.b(PreferenceKeys.SETUP_DONE, false) || prefs.s(PreferenceKeys.PLACE_HOME, "").isNotBlank() || prefs.s(PreferenceKeys.HABITS, "").isNotBlank())
         } catch (e: Throwable) { }
         if (tok.isNotEmpty()) try { com.mapbox.common.MapboxOptions.accessToken = tok } catch (e: Throwable) { }
-        map = MapBinding(this, prefs.b(PreferenceKeys.MAPFAST, true), (prefs.s(PreferenceKeys.MAP_RESOLUTION, "80").toIntOrNull() ?: 80) / 100f).also { it.setArrowScale((prefs.s(PreferenceKeys.ARROW_PERCENT, "240").toIntOrNull() ?: 240) / 100f) }
+        map = MapBinding(this, prefs.b(PreferenceKeys.MAPFAST, true), (prefs.s(PreferenceKeys.MAP_RESOLUTION, "80").toIntOrNull() ?: 80) / 100f).also { it.setArrowScale((prefs.s(PreferenceKeys.ARROW_PERCENT, PreferenceKeys.ARROW_PERCENT_DEFAULT.toString()).toIntOrNull() ?: PreferenceKeys.ARROW_PERCENT_DEFAULT) / 100f) }
         lifecycle.addObserver(map)
         // open where you were last time (the GPS takes over as soon as it answers)
         try {
@@ -125,7 +126,7 @@ class MainActivity : ComponentActivity() {
         // while a route runs, a foreground service keeps GPS and voice going in the background; it stops when the route ends
         lifecycleScope.launch {
             // (Settings › Alerts › Speed alert in the background: with no route, "" keeps the service and GPS going just for the alert)
-            snapshotFlow { if (guiding()) (engine.dest?.name ?: "votre destination") else if (engine.prefs.b(PreferenceKeys.BG_SPEED_ALERT, false)) "" else null }
+            snapshotFlow { if (guiding()) (engine.walk?.let { if (it.car) "votre voiture" else it.name } ?: engine.dest?.name ?: "votre destination") else if (engine.prefs.b(PreferenceKeys.BG_SPEED_ALERT, false)) "" else null }
                 .distinctUntilChanged()
                 .collect { to ->
                     if (to != null && hasLocation()) NavService.start(applicationContext, if (to.isEmpty()) "Alerte de vitesse active" else "Guidage vers $to")
@@ -353,7 +354,7 @@ class MainActivity : ComponentActivity() {
         if (idleStopped) {
             idleStopped = false
             if (hasLocation()) {
-                if (guiding()) NavService.start(applicationContext, "Guidage vers " + (engine.dest?.name ?: "votre destination"))
+                if (guiding()) NavService.start(applicationContext, "Guidage vers " + (engine.walk?.let { if (it.car) "votre voiture" else it.name } ?: engine.dest?.name ?: "votre destination"))
                 else if (engine.prefs.b(PreferenceKeys.BG_SPEED_ALERT, false)) NavService.start(applicationContext, "Alerte de vitesse active")
             }
         }

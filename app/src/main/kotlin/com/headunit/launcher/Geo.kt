@@ -287,7 +287,7 @@ object TomTomRest {
         c.readTimeout = readMs
         c.setRequestProperty("User-Agent", "HorizonNav/1.0")
         val code = c.responseCode
-        val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+        val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         if (code !in 200..299) throw httpError(code, body)
         return body
     }
@@ -461,7 +461,7 @@ object TomTomRest {
         c.setRequestProperty("Content-Type", "application/json")
         c.outputStream.use { it.write(body.toByteArray()) }
         val code = c.responseCode
-        val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+        val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         if (code !in 200..299) throw httpError(code, text)
         return text
     }
@@ -708,7 +708,43 @@ object TomTomRest {
         return if (secs > 0) arriveAtMs - (secs * 1000).toLong() else null
     }
 
+    /**
+     * Why the last traffic incident request was turned down (for the problem report), and how many in a row were. A third in a
+     * row pauses them for half an hour: on TomTom's dashboard a third of these requests failed, and each retry used up the key's
+     * allowance for nothing. The first good answer starts them again.
+     */
+    @Volatile var lastIncidentError: String? = null
+    @Volatile private var incidentFails = 0
+    @Volatile private var incidentsPausedUntil = 0L
+    /** TomTom refused the app's language for the incident words once: it goes without one from then on. */
+    @Volatile private var incidentLangRefused = false
+
     fun incidents(key: String, minLon: Double, minLat: Double, maxLon: Double, maxLat: Double): List<Incident> {
+        if (System.currentTimeMillis() < incidentsPausedUntil) throw IOException("Traffic incidents paused after repeated refusals: " + (lastIncidentError ?: ""))
+        val out = try { incidentsOnce(key, minLon, minLat, maxLon, maxLat, incidentLangRefused) }
+        catch (e: IOException) {
+            val m = e.message.orEmpty()
+            // a refusal that names the language is asked once more without it
+            val langIssue = m.startsWith("HTTP 4") && (m.contains("language", true) || m.contains("locale", true)) && !incidentLangRefused
+            if (langIssue) {
+                incidentLangRefused = true
+                try { incidentsOnce(key, minLon, minLat, maxLon, maxLat, true).also { lastIncidentError = null; incidentFails = 0 } }
+                catch (e2: IOException) { noteIncidentFailure(e2); throw e2 }
+            } else { noteIncidentFailure(e); throw e }
+        }
+        lastIncidentError = null; incidentFails = 0
+        return out
+    }
+
+    private fun noteIncidentFailure(e: IOException) {
+        val m = e.message.orEmpty()
+        // (only TomTom turning the request down counts: a lost signal is not a refusal)
+        if (!m.startsWith("HTTP 4")) return
+        lastIncidentError = m
+        if (++incidentFails >= 3) incidentsPausedUntil = System.currentTimeMillis() + 30 * 60_000L
+    }
+
+    private fun incidentsOnce(key: String, minLon: Double, minLat: Double, maxLon: Double, maxLat: Double, noLang: Boolean): List<Incident> {
         // the incident's words ("Police directing traffic") in the app's language where TomTom has it, English otherwise (desko1973,
         // #240: they came in English in Polish). Only languages TomTom's traffic service lists, as an unknown one could fail the request
         val ttLang = when (com.headunit.launcher.L.lang) {
@@ -716,7 +752,7 @@ object TomTomRest {
             "fr" -> "fr-FR"; "he" -> "he-IL"; "hu" -> "hu-HU"; "id" -> "id-ID"; "it" -> "it-IT"; "nb" -> "nb-NO"; "nl" -> "nl-NL"; "pl" -> "pl-PL"
             "pt" -> "pt-PT"; "ptbr" -> "pt-BR"; "ro" -> "ro-RO"; "ru" -> "ru-RU"; "sk" -> "sk-SK"; "sv" -> "sv-SE"; "tr" -> "tr-TR"; else -> "en-GB"
         }
-        val url0 = "$API/traffic/incidents/details?apiVersion=2&timeValidity=present&language=$ttLang&bbox=$minLon,$minLat,$maxLon,$maxLat"
+        val url0 = "$API/traffic/incidents/details?apiVersion=2&timeValidity=present" + (if (noLang) "" else "&language=$ttLang") + "&bbox=$minLon,$minLat,$maxLon,$maxLat"
         // (Horizon Maps Plus: through the key server, which adds the real key)
         val via = if (key == com.headunit.launcher.KeyServer.TT) com.headunit.launcher.KeyServer.tomtomVia("$url0&key=$key") else null
         val c = URL(via?.first ?: url0).also { com.headunit.launcher.Net.check() }.openConnection() as HttpURLConnection
@@ -728,7 +764,7 @@ object TomTomRest {
         c.setRequestProperty("TomTom-Api-Version", "2")
         c.setRequestProperty("User-Agent", "HorizonNav/1.0")
         val code = c.responseCode
-        val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+        val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         if (code !in 200..299) throw IOException("HTTP $code ${body.take(120)}")
         val arr = JSONObject(body).optJSONArray("incidents") ?: JSONArray()
         val out = ArrayList<Incident>()
@@ -929,7 +965,7 @@ object Weather {
             "&current=temperature_2m,weather_code,precipitation,rain,showers,snowfall&minutely_15=precipitation,snowfall&forecast_minutely_15=2&past_minutely_15=1"
         val c = URL(url).also { com.headunit.launcher.Net.check() }.openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 10000
-        val root = JSONObject(c.inputStream.bufferedReader().readText())
+        val root = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
         val cur = root.getJSONObject("current")
         val code = cur.getInt("weather_code")
         var wet = cur.optDouble("precipitation", 0.0).takeIf { !it.isNaN() } ?: 0.0
@@ -970,7 +1006,7 @@ object Weather {
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&forecast_days=6&timezone=auto"
         val c = URL(url).also { com.headunit.launcher.Net.check() }.openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 15000
-        val j = JSONObject(c.inputStream.bufferedReader().readText())
+        val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
         val cur = j.getJSONObject("current")
         val nowHour = cur.getString("time").substring(0, 13)
         val h = j.getJSONObject("hourly")
@@ -1016,7 +1052,7 @@ object OsmSearch {
         // both services ask apps to say who they are
         c.setRequestProperty("User-Agent", "HorizonNav/1.0 (Android navigation app)")
         val code = c.responseCode
-        val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+        val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
         if (code !in 200..299) throw IOException("HTTP $code")
         return body
     }

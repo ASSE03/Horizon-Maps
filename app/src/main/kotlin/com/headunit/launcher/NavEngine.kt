@@ -265,7 +265,18 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var policeSig = 0
     private val policeAlerted = HashSet<Long>()
     private val incAlerted = HashSet<String>()
-    var nearby by mutableStateOf<List<Nearby>>(emptyList())
+    private val nearbyState = mutableStateOf<List<Nearby>>(emptyList())
+    /** The places found by a round button (Fuel, Food...): also shown on the map as numbered pins (see [drawNearby]). */
+    var nearby: List<Nearby>
+        get() = nearbyState.value
+        set(v) { nearbyState.value = v; drawNearby(nearbyFitWanted) }
+    /** The row picked in the list (and its pin, drawn bigger), or -1. */
+    var nearbySel by mutableStateOf(-1)
+    /** The map was zoomed out to the places (no route): a first tap on a row picks it, a second goes. */
+    var nearbyFitted by mutableStateOf(false)
+    private var nearbyFitWanted = false
+    private var nearbyWasFollowing = false
+    private var nearbyPins = false
     var nearbyKind by mutableStateOf<String?>(null)
     var nearbyBusy by mutableStateOf(false)
 
@@ -772,14 +783,17 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // found streets of the same name further away, and Mapbox, which had the nearest one, was only asked when TomTom
             // found fewer than 4). TomTom's still come first; the same place from both is listed once, and exact matches go
             // nearest first (rankResults)
-            val mbJob = if (hasMapbox) java.util.concurrent.CompletableFuture.supplyAsync {
+            val askMapbox = { java.util.concurrent.CompletableFuture.supplyAsync {
                 try { MapboxRest.geocode(mbToken, country, q, near, stale) } catch (e: Throwable) { emptyList<Place>() }
-            } else null
-            val tt = try { TomTomRest.geocode(apiKey, country, q, near) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) { mbJob?.cancel(true); throw e }; null }
+            } }
+            // (Plus, where every search is paid for: TomTom first, and Mapbox only if TomTom found fewer than 4, so most searches cost one call, not two)
+            val mbFirst = if (hasMapbox && !Plus.offered) askMapbox() else null
+            val tt = try { TomTomRest.geocode(apiKey, country, q, near) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) { mbFirst?.cancel(true); throw e }; null }
             // TomTom refused the search (a key without the Search API, the daily limit): said once a session, as the results
             // otherwise just look thin
             TomTomRest.lastSearchError?.let { err -> if (!ttSearchWarned) { ttSearchWarned = true; scope.launch { toast("La recherche TomTom n'a pas fonctionné : ${err.take(160)}", 8000) } } }
-            if (stale()) { mbJob?.cancel(true); return emptyList() }
+            if (stale()) { mbFirst?.cancel(true); return emptyList() }
+            val mbJob = mbFirst ?: if (Plus.offered && hasMapbox && (tt?.size ?: 0) < 4) askMapbox() else null
             if (mbJob == null) return tt ?: OsmSearch.geocode(country, q, near)
             // (Mapbox is given a few seconds more at most: TomTom's results aren't held up for long by a slow answer; and no wait at
             // all once a newer search has replaced this one)
@@ -1868,6 +1882,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // (aucune vitesse, comme le GPS de certains autoradios : calculée d'après la distance parcourue depuis la position précédente, #530)
         val speed = carSpeedMs ?: if (l.hasSpeed()) (if (rawSpeed < maxOf(0.8, sAcc)) 0.0 else rawSpeed) else if (l.provider == LocationManager.GPS_PROVIDER) speedFromFixes(cur) else 0.0
         speedKnown = carSpeedMs != null || l.hasSpeed()
+        // on a walk or a ride, going slowly or standing: the GPS can't tell which way you face, the phone's compass can. It turns
+        // the arrow and the map only; the GPS's own direction is still the one you're moving in
+        // also with no route on a phone, once you've not driven for 10 minutes: in a car the compass is thrown off by the metal round
+        // it, and the map would swing about at every long queue (the same 10 minutes the stopped-in-traffic view uses)
+        val sinceDriving = android.os.SystemClock.elapsedRealtime() - lastDrivingAt
+        val freeSlow = route == null && !previewing && onPhone() && (lastDrivingAt == 0L || sinceDriving > 10 * 60_000L)
+        faceWanted = !isCar && speed < 1.8 && (walk != null || freeSlow)
+        if (faceWanted) compass.place(cur, if (l.hasAltitude()) l.altitude else 0.0)
+        syncCompass()
         val realFix = Fix(cur, h, speed, if (l.hasAltitude()) l.altitude else 0.0, if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0)
         demoGpsFix.update(realFix)
         // (when the last real fix came in, so arrival is never decided on an old position: #419)
@@ -2295,6 +2318,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             appendLine("Unit: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), screen ${dm.widthPixels}x${dm.heightPixels}")
             appendLine("Country: ${detectedCountry.ifBlank { "unknown" }} · map: ${prefs.mapSource()} · TomTom key: ${if (hasKey) "yes" else "no"} · Mapbox token: ${if (hasMapbox) "yes" else "no"} · routes from: ${provider.ifBlank { "offline" }} · speed limits from: ${prefs.s(PreferenceKeys.LIMIT_SOURCE, "auto")} · online: ${if (online()) "yes" else "no"}")
             appendLine("Offline area: ${installedPackId() ?: "none"}")
+            TomTomRest.lastIncidentError?.let { appendLine("Traffic incidents turned down by TomTom: $it") }
             appendLine("Map view: " + (if (map.isSatellite) "satellite" else "standard") + " · map on screen: " + (if (map.styleShown) map.shownMap else "not yet (${map.shownMap})") +
                 (if (lastMapError.isNotBlank()) " · last map error: $lastMapError" else "") + (if (map.lastTileError.isNotBlank()) " · last missing piece: ${map.lastTileError}" else ""))
             appendLine("Arrow: " + map.arrowNote)
@@ -2471,11 +2495,13 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         return if (d > (if (bike) 50_000.0 else 15_000.0)) null else d * 1.3 / (if (bike) 4.0 else 1.35)
     }
 
-    /** A walking (or cycling) route: Mapbox, then TomTom, then OpenStreetMap's free service. Null if none of them finds one. (Not on the main thread.) */
+    /** A walking (or cycling) route: the downloaded area (Plus, or with no keys), then Mapbox, then TomTom, then OpenStreetMap's free service. Null if none of them finds one. (Not on the main thread.) */
     private fun findWalkRoute(from: LL, to: LL, bike: Boolean): WalkRoute? {
         val mb = hasMapbox; val tt = hasKey; val tok = mbToken; val key = apiKey
         var out: WalkRoute? = null
-        if (mb) out = try { WalkRoutes.mapbox(tok, from, to, bike) } catch (e: Exception) { null }
+        // the downloaded area first on Plus (no paid call) and when there are no keys (instead of OpenStreetMap's shared demo server)
+        if (Plus.offered || (!mb && !tt)) out = try { OfflineRouter.walk(ctx, from, to, bike) } catch (e: Throwable) { null }
+        if (out == null && mb) out = try { WalkRoutes.mapbox(tok, from, to, bike) } catch (e: Exception) { null }
         if (out == null && tt) out = try { WalkRoutes.tomtom(key, from, to, bike) } catch (e: Exception) { null }
         if (out == null) out = try { WalkRoutes.osm(from, to, bike) } catch (e: Exception) { null }
         return out?.takeIf { it.pts.size >= 2 }
@@ -2514,6 +2540,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // (a new route measures its turns afresh, so each is said again when it comes)
         walkSaid.clear()
         map.setTrack(r.pts, walk = true, bike = bike)
+        syncCompass()
         walkLastProg = -1.0
         following = true
         fix?.pos?.let { walkTick(it) }
@@ -2546,8 +2573,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var modeGen = 0
 
     /**
-     * Drive, Walk or Cycle tapped on the route choice. Walking or cycling: its route is found and shown on its own (blue for a walk,
-     * green for a ride) in place of the driving routes, and nothing starts until Start is tapped. If none is found it goes back to driving.
+     * Drive, Walk or Cycle tapped on the route choice. Walking or cycling: its route is found and shown on its own in blue
+     * in place of the driving routes, and nothing starts until Start is tapped. If none is found it goes back to driving.
      */
     fun pickMode(m: String) {
         if (isCar || !previewing || m == tripMode) return
@@ -2613,6 +2640,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun endWalk() {
         if (walk == null && walkZoom == 0.0) return
         walk = null; walkNow = null
+        syncCompass()
         // (back to your usual zoom with no route, as when a route ends)
         if (walkZoom != 0.0) zoomOffset = try { savedFreeZoom() } catch (e: Exception) { 0.0 }
         walkZoom = 0.0
@@ -2670,6 +2698,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             val near = if (w.bike) 60.0 else 25.0
             val to = (next?.off ?: w.len) - prog
             if (next != null && next.turn in WALK_TURNS && to <= near && walkSaid.add(Math.round(next.off).toInt()))
+                speak("Dans ${Geo.spoken(to, imperial)}, ${walkPhrase(next.turn)}")
+            // on a bike, a first word about 200 m ahead too: 60 m is only a few seconds at cycling speed (not when the turn is
+            // already close, as just after the turn before it; kept apart from the near ones by a big number)
+            else if (w.bike && next != null && next.turn in WALK_TURNS && to <= 200.0 && to > near + 50.0 && walkSaid.add(10_000_000 + Math.round(next.off).toInt()))
                 speak("Dans ${Geo.spoken(to, imperial)}, ${walkPhrase(next.turn)}")
             else if ((next == null || next.turn == "arrive") && left <= near + 15.0 && walkSaid.add(-1))
                 speak("Dans ${Geo.spoken(left, imperial)}, vous serez arrivé")
@@ -3184,9 +3216,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      * once you've finished typing), it's asked again everywhere, so a city abroad is found without changing the setting
      * (hvdwolf, #469). While you're still typing, only when nothing at all came back, so typing doesn't double the requests.
      */
+    private fun widenWanted(net: List<Place>?, q: String, typed: Boolean): Boolean =
+        net != null && countryCode().isNotBlank() && (net.isEmpty() && q.trim().length >= 4 || (!typed && net.size < 3))
+
     private suspend fun widenSearch(net: List<Place>?, q: String, near: LL?, typed: Boolean, gen: Long): List<Place>? {
-        if (net == null || countryCode().isBlank()) return net
-        if (!(net.isEmpty() && q.trim().length >= 4) && (typed || net.size >= 3)) return net
+        if (!widenWanted(net, q, typed)) return net
+        if (net == null) return net
         val more = try { withContext(Dispatchers.IO) { netGeocode("", q, near, typed, gen) } }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return net }
         return net + more.filter { m -> net.none { n -> n.name.equals(m.name, true) && Geo.dist(n.pos, m.pos) < 80.0 } }
@@ -3558,7 +3593,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun selectChain(s: ChainSpot) { chainSel = s; drawChain(fit = false) }
 
     /** A pin on the map tapped: that branch. */
-    fun chainTapped(i: Int) { chain?.spots?.getOrNull(i)?.let { selectChain(it) } }
+    fun chainTapped(i: Int) {
+        // (the round buttons' places use the same pins: the pin's number is its place in the list)
+        if (chain == null && nearbyPins) { map.chainLabel(i)?.toIntOrNull()?.let { nearbyTapped(it) }; return }
+        chain?.spots?.getOrNull(i)?.let { selectChain(it) }
+    }
 
     fun chainGo(s: ChainSpot) { closeChain(); startRoute(s.place) }
 
@@ -4669,7 +4708,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (mbTrail.isEmpty() || Geo.dist(mbTrail.last(), p) > 15.0) { mbTrail.add(p); while (mbTrail.size > 5) mbTrail.removeAt(0) }
             if (Geo.dist(mbTrail.first(), p) > 600.0) { mbTrail.clear(); mbTrail.add(p) }
         }
-        if (routeHere || !online()) return osm
+        // Plus (the developer pays for every call): no paid lookup per stretch of road while the downloaded area or OpenStreetMap
+        // already has a limit; TomTom or Mapbox are asked only where it has none
+        if (routeHere || !online() || (Plus.offered && osm != null)) return osm
         val pick = limitPick()
         if (pick == "mapbox" || !hasKey || ttDown()) {
             // Mapbox picked as the source, or no TomTom key (or TomTom not working right now) but a Mapbox token: Mapbox matches your
@@ -5213,7 +5254,64 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     // ---- nearby fuel / charging / parking ----
-    fun clearNearby() { nearby = emptyList(); nearbyKind = null; nearbyBusy = false; stopMode = false }
+    /** [back]: closed with its ✕, so the map goes back to following you if it was before the places were shown. */
+    fun clearNearby(back: Boolean = false) {
+        val refollow = back && nearbyFitted && nearbyWasFollowing && route == null
+        nearbyFitWanted = false; nearbyFitted = false; nearbySel = -1
+        nearby = emptyList(); nearbyKind = null; nearbyBusy = false; stopMode = false
+        if (refollow) try { recenter() } catch (e: Exception) { }
+    }
+
+    /** The pin number of the [i]th place in the list (1 to 10), or 0 for none: only the first ten, and not your folders or tracks. */
+    fun nearbyPinNo(i: Int): Int {
+        val k = nearbyKind ?: return 0
+        if (isCar || i >= 10 || k.startsWith("places") || k.startsWith("tracks")) return 0
+        val w = nearby.getOrNull(i)?.place?.web ?: return 0
+        return if (w.startsWith("folder:") || w.startsWith("gpx:")) 0 else i + 1
+    }
+
+    /**
+     * Puts the first ten places found on the map as numbered pins (the picked one bigger, with a dotted line from you), the
+     * same pins as "See all locations". With [fit] and no route, the map zooms out once to show you and all of them beside the
+     * list; on a route it keeps following you, so it doesn't jump away while you drive.
+     */
+    private fun drawNearby(fit: Boolean) {
+        if (isCar || chain != null || chainBusy) return
+        val list = nearby
+        val pins = ArrayList<MapBinding.ChainPin>()
+        val pts = ArrayList<LL>()
+        for (i in list.indices) {
+            val no = nearbyPinNo(i)
+            if (no == 0) continue
+            val pl = list[i].place
+            pins += MapBinding.ChainPin(pl.pos, no.toString(), Logos.cached(Logos.domainFor(pl)), i == nearbySel)
+            pts += pl.pos
+        }
+        if (pins.isEmpty()) {
+            if (nearbyPins) { nearbyPins = false; try { map.clearChain() } catch (e: Exception) { } }
+            return
+        }
+        nearbyPins = true
+        try { map.showChain(pins, if (nearbySel >= 0) fix?.pos else null) } catch (e: Exception) { }
+        if (fit && route == null) {
+            nearbyFitWanted = false
+            if (!nearbyFitted) nearbyWasFollowing = following
+            following = false
+            nearbyFitted = true
+            try { map.fitChain(pts + listOfNotNull(fix?.pos), layoutMirrored) } catch (e: Exception) { }
+        }
+    }
+
+    /** A row picked in the list: its pin is picked on the map too. */
+    fun selectNearby(i: Int) { nearbySel = i; drawNearby(false) }
+
+    /** A numbered pin tapped: picks its row; tapped again, it goes there (or adds it as a stop), as a second tap on the row does. */
+    fun nearbyTapped(no: Int) {
+        val i = (0 until nearby.size).firstOrNull { nearbyPinNo(it) == no } ?: return
+        if (nearbySel != i) { selectNearby(i); return }
+        val p = nearby[i].place
+        if (stopMode || route != null) addStop(p) else startRoute(p)
+    }
 
     private fun distToRoute(r: Route, p: LL): Double {
         var best = 1e9
@@ -5248,7 +5346,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val fuelType = prefs.s(PreferenceKeys.FUEL_TYPE, "E10")
         // (Fuel Finder has no E85 prices, and its station list would show every station rather than ones selling it)
         val fuelLive = kind == "fuel" && FuelFinder.configured(prefs) && fuelType != "E85" && fuelType != "LPG"
-        nearbyKind = kind; nearbyBusy = true; nearby = emptyList()
+        nearbyKind = kind; nearbyBusy = true; nearbySel = -1; nearbyFitWanted = false; nearby = emptyList()
+        // (the map zooms out to the places once they're found: not while picking the best stop on its own)
+        nearbyFitWanted = !pickBest && !isCar
         scope.launch {
             try {
                 // the search runs on its own, and the 30 s limit just stops waiting for it: a blocked network read used to hold the
@@ -5673,7 +5773,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
     }
 
-    fun changeNearbySort(mode: String) { nearbySort = mode; nearby = sortNearby(nearby) }
+    fun changeNearbySort(mode: String) { nearbySort = mode; nearbySel = -1; nearby = sortNearby(nearby) }
 
     /** The services list: motorway services only (rest and picnic areas left out), remembered for next time (d3stiny999, #437). */
     var servicesMotorwayOnly by mutableStateOf(prefs.b(PreferenceKeys.SERVICES_MW_ONLY, false))
@@ -5763,7 +5863,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var glideRunning = false
     /** The app is on screen (set by the activity): in the background the per-frame work drops right down. */
     @Volatile var appVisible = true
-        set(v) { field = v; if (!isCar) BgLog.foreground = v }
+        set(v) { field = v; if (!isCar) BgLog.foreground = v; syncCompass() }
     private var gLastNs = 0L
     private var gGuideAt = 0L
     private var gFullAt = 0L
@@ -6055,7 +6155,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (hypot(eN, eE) > 80.0) { nLat = predLat; nLon = predLon }
             else { val k = 1.0 - Math.exp(-dt / (if (turning) 0.5 else 0.9)); nLat += (predLat - nLat) * k; nLon += (predLon - nLon) * k }
             gPos = LL(nLat, nLon)
-            if (mSpeed > 1.5) gHead = easeAngle(gHead, if (roadB >= 0.0 && yaw == 0.0 && abs(turned) < 10.0) roadB else headNowEst, dt, if (turning) 0.12 else 0.35)
+            // (on a walk or ride, slow or standing: the way you face by the compass; the arrow didn't turn below about 5 km/h)
+            val fh = faceHead
+            if (fh != null) gHead = easeAngle(gHead, fh, dt, 0.15)
+            else if (mSpeed > 1.5) gHead = easeAngle(gHead, if (roadB >= 0.0 && yaw == 0.0 && abs(turned) < 10.0) roadB else headNowEst, dt, if (turning) 0.12 else 0.35)
             lookB = gHead
         }
         val gp = gPos ?: return
@@ -6067,7 +6170,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         } else if (doneShown) { map.setDone(emptyList()); doneShown = false }
 
         // guidance (distance to the next turn, lane info, spoken prompts) follows the glided position, a few times a second
-        if (glideOnRoute && !previewing && now - gGuideAt >= 250L) {
+        // (only while the glide is on the route being followed: its distance means nothing on another one)
+        if (glideOnRoute && glideRoute === route && !previewing && now - gGuideAt >= 250L) {
             gGuideAt = now
             val rr = glideRoute
             val tun = rr != null && rr.tunnels.any { gProg >= it.first && gProg <= it.second }
@@ -6108,8 +6212,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // fork FR : sans itinéraire, la carte tourne plus vite dans les virages francs : elle restait de travers 2 à 3 secondes
         // après un virage à angle droit, la flèche pointant sur le côté
         val sharp = !glideOnRoute && abs(d) > 35.0
-        val step = d * (1.0 - Math.exp(-dt / (if (sharp) 0.55 else 1.05)))
-        val maxStep = (if (camCatchUp) 140.0 else if (sharp) 75.0 * max(1, simMode) else 32.0 * max(1, simMode)) * dt
+        // (turning on the spot on a walk, by the compass, the map keeps up with you: at the driving rate a half turn took 6 seconds)
+        val byCompass = tBMode == 1 && faceHead != null
+        val step = d * (1.0 - Math.exp(-dt / (if (byCompass) 0.3 else if (sharp) 0.55 else 1.05)))
+        val maxStep = (if (camCatchUp || byCompass) 140.0 else if (sharp) 75.0 * max(1, simMode) else 32.0 * max(1, simMode)) * dt
         camB = ((camB + step.coerceIn(-maxStep, maxStep)) % 360.0 + 360.0) % 360.0
         }
         if (!appVisible) { lastCamSet = null; return }
@@ -6160,6 +6266,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var beamHeld = false
     /** The last direction of travel the GPS gave while really moving. */
     private var goodHead: Double? = null
+    /** The phone's compass, on during a walk or a ride; [faceHead]: the way you face by it, when you're slow enough to need it. */
+    private val compass by lazy { Compass(ctx) }
+    @Volatile private var faceWanted = false
+    private val faceHead: Double? get() = if (faceWanted) compass.facing() else null
+    /** The compass runs only while it's wanted with the app in sight (it only turns the arrow and the map, so it rests in a pocket). */
+    private fun syncCompass() { if (!isCar && faceWanted && appVisible) compass.start() else compass.stop() }
 
     // ---- zebra crossings with no route (#427): looked up round you in towns, again after about 500 m ----
     private var freeCrossAt: LL? = null
@@ -6354,7 +6466,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         ensureGlide()
         // camera target for this fix; the glide loop eases the shown camera towards it every frame
         if (!previewing && following) {
-            val hdg = if (onR && r != null && s != null) gHead else headNow
+            val hdg = if (onR && r != null && s != null) gHead else faceHead ?: headNow
             followCamera(Fix(gPos ?: p.pos, hdg, sp, p.alt, p.acc), onR)
         }
         if (previewing) return
@@ -6495,6 +6607,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             top = 18.2 + jz
         }
         if (navigating && closeF > 0.0) { z = max(z, 17.5 + jz + 0.35 * closeF); top = max(top, 18.2 + jz) }
+        // Settings > Map > Close road view: held close behind you so the lane markings show the whole way, easing out a little from
+        // about 50 km/h to 110 km/h so you still see ahead at motorway speed (karthikeyansr-lgtm #573)
+        if (navigating && prefs.b(PreferenceKeys.CLOSE_VIEW, false)) {
+            val fast = ((sp - 14.0) / 16.0).coerceIn(0.0, 1.0)
+            z = max(z, 17.9 + jz - 0.9 * fast); top = max(top, 18.2 + jz)
+        }
         // (the first-open overview zoom-out is applied once, in followCamera; applying it here too doubled it)
         val target = (z - (if (navigating) 0.45 else 0.15))
             .coerceIn(if (navigating) 13.5 else 14.6, top - 0.3)
@@ -6568,7 +6686,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (popupCover <= 0.0) coverBeforePopup = bottomCover
         val combinedCover = ((if (popupCover > 0.0) max(bottomCover, coverBeforePopup) else bottomCover) + popupCover).coerceIn(0.0, 0.85)
         if (combinedCover > 0.0) pad = minOf(pad, 2.0 * (1.0 - combinedCover - 0.09) - 1.0).coerceAtLeast(0.0)
-        tBMode = if (northUp) 0 else if (navigating || sp > 2.0) 1 else 2
+        // (on a walk or ride, slow or standing, the map turns with the compass as well: it stood still while only the arrow turned)
+        tBMode = if (northUp) 0 else if (navigating || sp > 2.0 || faceHead != null) 1 else 2
         // stopped for 30 s (lights, a queue): a flat top-down view of the traffic round you, back to normal as soon as you move.
         // Not when you've moved the map yourself, nor in the last 400 m of a route
         run {
@@ -6785,6 +6904,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         "es" -> "Tráfico dirigido por la policía"; "it" -> "Traffico regolato dalla polizia"; "nl" -> "Verkeersregeling door de politie"
         "pt", "ptbr" -> "Trânsito controlado pela polícia"; else -> null
     }
+
+    /** "Police" in the incident text, in any of the languages TomTom writes it in (it answers in the app's language). */
+    private val policeWord = Regex("(?iu)\\bpoli[csztj]|\\bpolíc|\\bpoliisi|rendőr|полиц|поліц|αστυνομ|警察|경찰|شرطة|משטר|cảnh sát|ตำรวจ|போலீஸ|पोलीस|ಪೊಲೀಸ|పోలీస|പോലീസ|پولیس")
+    private fun isPolice(i: Incident): Boolean = policeWord.containsMatchIn(i.text)
 
     private fun incidentLabel(i: Incident): String = when (i.cat) {
         "roadWorks" -> "Travaux"; "roadClosed" -> "Route fermée"; "accident" -> "Accident"; "breakdown" -> "Véhicule en panne"
@@ -7305,6 +7428,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val p = place.pos
         val dist = fix?.pos?.let { Geo.dist(it, p) } ?: -1.0
         here = HereCard(place, true, distM = dist)
+        // (a place tapped on the map too: the map moves so it isn't left under the card; not on a route, which keeps following you)
+        if (!isCar && route == null) { following = false; focusPlace = p; focusUntil = android.os.SystemClock.uptimeMillis() + 4_000L; requestFocus() }
         scope.launch {
             val token = mbToken
             val dropped = place.name == "Dropped pin" || place.name == "Repère placé"
@@ -7403,7 +7528,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             l = nl; t = nt; r = nr; b = nb
         }
         try {
-            map.centreIn(p, l.toDouble(), t.toDouble(), (1f - r).toDouble(), (1f - b).toDouble())
+            // you and the place both, when it's near enough to show the two together (within 25 km); further, the place close in
+            val you = fix?.pos
+            if (you != null && Geo.dist(you, p) in 60.0..25_000.0)
+                map.fitFrac(listOf(you, p), l + 0.08, t + 0.08, 1.0 - r + 0.08, 1.0 - b + 0.08)
+            else map.centreIn(p, l.toDouble(), t.toDouble(), (1f - r).toDouble(), (1f - b).toDouble())
             map.highlightPlace(p)
         } catch (e: Exception) { }
     }
@@ -7664,7 +7793,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
         // "Roadworks warnings" off (Settings > Hazards): roadworks stay on the map but give no line, pop-up or voice
         val worksOn = prefs.b("roadworkswarn", true)
-        val next = incMatches.filter { it.second > progress - 30 && (worksOn || !it.first.cat.contains("work", true)) }.minByOrNull { it.second }
+        // "Police warnings" off: the traffic service's "Police directing traffic" gives no line, pop-up or voice (desko1973, #569)
+        val policeOn = prefs.b(PreferenceKeys.POLICE_WARN, true)
+        val next = incMatches.filter { it.second > progress - 30 && (worksOn || !it.first.cat.contains("work", true)) && (policeOn || !isPolice(it.first)) }.minByOrNull { it.second }
         if (next == null) { incidentAhead = null; return }
         val d = max(0.0, next.second - progress)
         if (d > 15_000) { incidentAhead = null; return }
@@ -8070,6 +8201,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         lastIdx = atCar?.segmentIndex ?: 0
         if (atCar != null) curProgress = atCar.progress
         said.clear(); offCount = 0; trustProg = atCar?.progress ?: -1.0; liveSaid.clear()
+        // the arrow's smooth movement still held the distance along the OLD route: read against this one (which starts later) it put
+        // you hundreds of metres ahead, with the directions to match, until the next GPS fix (Mikrz, #580)
+        if (atCar != null && atCar.dist < 45.0) { glideRoute = a.route; glideOnRoute = true; gProg = atCar.progress; mProg = atCar.progress; gPos = atCar.point }
+        else { glideRoute = null; glideOnRoute = false }
         clearLiveAlts()
         lastFasterCheck = System.currentTimeMillis()
         drawRoutes()
@@ -10280,7 +10415,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val drawn = if (fix != null && (fix?.speed ?: 0.0) > 1.0) drawnRoadNow() else drawnRoad
         val n = Geo.shortRoad(drawn.ifBlank { if (route != null && !previewing && onRoad.isNotBlank()) onRoad else mapRoad })
         val area = if (n.isNotBlank() && prefs.b(PreferenceKeys.ROAD_AREA, false)) { lookUpRoadArea(); roadArea } else ""
-        val pill = if (area.isNotBlank() && !n.contains(area, true)) "$n · $area" else n
+        // (the town on a line of its own under the road, so a long road name isn't cut short, desko1973 #574)
+        val pill = if (area.isNotBlank() && !n.contains(area, true)) "$n\n$area" else n
         if (pill != roadShown) { roadShown = pill; map.setRoadName(pill) }
         if (roadNow != n) roadNow = n
     }

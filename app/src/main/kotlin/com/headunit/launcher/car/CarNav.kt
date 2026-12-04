@@ -417,7 +417,7 @@ class CarNavSession : Session() {
         val app = carContext.applicationContext
         val prefs = Prefs(app)
         map.setTheme("immersive")
-        map.setArrowScale((prefs.s(PreferenceKeys.ARROW_PERCENT, "240").toIntOrNull() ?: 240) / 100f)
+        map.setArrowScale((prefs.s(PreferenceKeys.ARROW_PERCENT, PreferenceKeys.ARROW_PERCENT_DEFAULT.toString()).toIntOrNull() ?: PreferenceKeys.ARROW_PERCENT_DEFAULT) / 100f)
         // the same map look and locator as on the phone, your own picture included (it's read from the same app's files; with
         // none saved the map falls back to the 3D arrow by itself)
         val (loc, locCol) = prefs.locatorSpec()
@@ -1868,6 +1868,12 @@ class CarSettingsScreen(carContext: CarContext, private val holder: CarHolder, p
             rows += Row.Builder().setTitle("Texte du combiné")
                 .addText(when (ct) { -1 -> "Plus petit"; 1 -> "Plus grand"; 2 -> "Très grand"; else -> "Normal" } + " · touchez pour changer")
                 .setOnClickListener { prefs.put(PreferenceKeys.CLUSTER_TEXT, when (ct) { 0 -> 1; 1 -> 2; 2 -> -1; else -> 0 }); invalidate() }.build()
+            // where the turn card sits on the driver's display, clear of the car's own pictures: each tap moves it a quarter down (#566)
+            val cp = prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100)
+            rows += Row.Builder().setTitle(L.t("Driver's display card"))
+                .addText(L.t("{0} · tap to move it", if (cp == 0) L.t("Top") else if (cp >= 100) L.t("Bottom") else "$cp%"))
+                .setOnClickListener { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, if (cp >= 100) 0 else (cp + 25).coerceAtMost(100)); invalidate() }.build()
+            rows += toggleRow("Same look on the driver's display", PreferenceKeys.CLUSTER_SAME_LOOK, true, "The main screen's map and colours, kept flat. Off gives Mapbox's plain driving map, lighter for the phone")
             rows += Row.Builder().setTitle("Zoom de l'écran conducteur")
                 .addText(L.t(when (cz) { 1 -> "Closer"; -1 -> "Further out"; -2 -> "Furthest out"; else -> "Normal" }) + " · touchez pour changer")
                 .setOnClickListener { prefs.put(PreferenceKeys.CLUSTER_ZOOM, when (cz) { 0 -> -1; -1 -> -2; -2 -> 1; else -> 0 }); invalidate() }.build()
