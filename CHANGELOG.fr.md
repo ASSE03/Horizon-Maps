@@ -213,6 +213,7 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Écran conducteur : flèche plus petite, panneau de limitation plus grand.
 - Guidage par voie : une image de la route en perspective avec les flèches peintes remplace la grande vue des voies.
 - Flèche plus petite par défaut (180 %). Flèche de rond-point alignée sur des sorties à 45°.
 - Recherche : premiers résultats affichés tout de suite ; les résultats qui nomment la ville tapée en premier.

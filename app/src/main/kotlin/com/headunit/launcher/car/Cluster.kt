@@ -181,7 +181,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
                 includeFontPadding = false
                 visibility = android.view.View.GONE
             }
-            val limPx = (44 * dens * small).toInt().coerceAtLeast((30 * dens).toInt())
+            val limPx = (58 * dens * small).toInt().coerceAtLeast((40 * dens).toInt())
             lim.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, limPx * 0.40f)
             root.addView(lim, FrameLayout.LayoutParams(limPx, limPx, android.view.Gravity.BOTTOM or android.view.Gravity.START).apply {
                 leftMargin = (8 * dens).toInt(); bottomMargin = ((if (prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") == "bl") 34 else 8) * dens).toInt()
@@ -350,7 +350,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         }
         // the arrow follows the car screen's Arrow size (it used to stay at the map's own, much bigger, size on the driver's display)
         val arrowPct = prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180)
-        if (arrowPct != arrowSet) { arrowSet = arrowPct; try { m.setArrowScale(1.2f * arrowPct / 100f * small) } catch (x: Exception) { } }
+        if (arrowPct != arrowSet) { arrowSet = arrowPct; try { m.setArrowScale(0.8f * arrowPct / 100f * small) /* fork FR : plus petite sur l'écran de la MG4 (1,2 avant), Cédric 06/12 */ } catch (x: Exception) { } }
         m.setMe(pos, bearing, 0)
         // further out than before (it was too close to be much use, GitHub), a little closer with a route for the next turn, easing out
         // at speed so there's more road ahead, and Closer / Further from the car's settings
