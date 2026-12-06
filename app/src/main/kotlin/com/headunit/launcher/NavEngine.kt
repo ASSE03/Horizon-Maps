@@ -184,7 +184,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var townAt = 0L
     private var townPos: LL? = null
     /** 90 ou 80 entre les panneaux d'agglomération : presque toujours une erreur de la carte, la limite y est 50. (70 peut être vrai.) */
-    private fun townCap(ms: Double): Double = if (inTown && ms > 75.0 / 3.6) 50.0 / 3.6 else ms
+    // (jamais sur une limite de 100 ou plus : une autoroute ou une voie express n'est pas en agglomération, même passée près
+    // d'un panneau d'une route voisine ; Cédric 06/12, A7 annoncée à 50 entre Chanas et Albon)
+    private fun townCap(ms: Double): Double = if (inTown && ms > 75.0 / 3.6 && ms < 99.0 / 3.6) 50.0 / 3.6 else ms
     private class TownSign(val pos: LL, val name: String)
     private class TownPlace(val pos: LL, val name: String)
     @Volatile private var townSigns: List<TownSign> = emptyList()
@@ -225,6 +227,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // en agglomération depuis trop longtemps ou trop loin (panneau de sortie manqué) : on n'y croit plus
         if (inTown && (now - townAt > 15 * 60_000L || (townPos?.let { Geo.dist(it, p.pos) > 5000.0 } ?: false))) setTown(false, "")
         if (p.speed < 1.0) return
+        // fork FR : sur autoroute ou voie rapide (limite de 100 ou plus, ou plus de 95 km/h), les panneaux d'agglomération
+        // tout près sont ceux d'une route voisine ou d'un pont : ils ne comptent pas, et une agglomération en cours est oubliée
+        if ((speedLimitRaw ?: 0.0) >= 99.0 / 3.6 || p.speed > 95.0 / 3.6) { if (inTown) setTown(false, ""); return }
         fun norm(x: String) = java.text.Normalizer.normalize(x.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]"), "")
         for (sgn in townSigns) {
             if (Geo.dist(sgn.pos, p.pos) > 25.0) continue

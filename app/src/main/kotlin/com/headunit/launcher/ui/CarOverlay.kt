@@ -396,7 +396,7 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // Android Auto's zoom and re-centre buttons, bottom right; reserve less space on smaller displays.
         // fork FR : boutons d'Android Auto cachés (après quelques secondes sans toucher l'écran) : le compteur va dans le coin
         val ctlShown = com.headunit.launcher.car.CarLayout.controlsShown
-        val rightBottomTarget = if (portrait) insR + 64.dp * aaUnit else if (ctlShown) insR + controlsGap else (if (insR > 60.dp) 0.dp else insR) + edge
+        val rightBottomTarget = if (portrait) insR + 64.dp * aaUnit else if (ctlShown) insR + controlsGap else (if (insR > 60.dp && !splitView) 0.dp else insR) + edge
         val rightBottom by androidx.compose.animation.core.animateDpAsState(rightBottomTarget, tween(300), label = "carRB")
         val bottom = insB + edge
         val previewing = engine.previewing
@@ -697,7 +697,7 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             }
         }
         if (tempOn && wx != null && !tempAtSound && !tempAtTrip) Row((if (tempBar && !portrait) Modifier.align(Alignment.TopStart).padding(start = left + topW + 12.dp, top = top)
-            else Modifier.align(Alignment.TopEnd).padding(end = if (portrait) rightTop else (if (!ctlShown && insR > 60.dp) 0.dp else insR) + edge, top = top + tempDrop)).height(60.dp)
+            else Modifier.align(Alignment.TopEnd).padding(end = if (portrait) rightTop else (if (!ctlShown && insR > 60.dp && !splitView) 0.dp else insR) + edge, top = top + tempDrop)).height(60.dp)
             .onSizeChanged { tempW = it.width }
             .panel(10.dp, RoundedCornerShape(30.dp), c.surface).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Icon(wxIcon(wx.code), null, tint = wxTint(wx.code), modifier = Modifier.size(30.dp))
@@ -837,7 +837,9 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 // right up against the edge of the clear map: Android Auto reports the part of the screen its own buttons leave free,
                 // which shrinks while its zoom and re-centre buttons are showing, so the sign sits just beside them then and slides
                 // into the corner when they hide (it used to keep a fixed 92dp gap as well, so it sat well in from either)
-                val speedEnd by androidx.compose.animation.core.animateDpAsState((if (!ctlShown && !portrait && insR > 60.dp) 0.dp else insR) + 6.dp, tween(280), label = "speedEnd")
+                // (fork FR : pas en écran partagé : là, la marge de droite est la place de l'autre appli, pas celle des boutons ; le compteur
+                // et la limitation partaient sous l'autre appli quand les boutons se cachaient, Cédric 06/12)
+                val speedEnd by androidx.compose.animation.core.animateDpAsState((if (!ctlShown && !portrait && insR > 60.dp && !splitView) 0.dp else insR) + 6.dp, tween(280), label = "speedEnd")
                 // (Settings > Android Auto > Speed position on the car screen: bottom as always, or up the side, clear of the cards on
                 // the left; at the top it sits below Android Auto's own buttons in the top corner)
                 // (right up in the corner of the screen, or of the tile in split screen: the visible area Android Auto reports
