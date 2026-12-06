@@ -1,0 +1,125 @@
+---
+Horizon Nav 1.0.209 (public)
+État : carte ✓ · radars ✓ · limitation ✓ · Nominatim – · Overpass ✗ · GPS ✓
+Unit: samsung SM-S921B, Android 17 (API 37), screen 1080x2340
+Country: FR · map: mapbox · TomTom key: yes · Mapbox token: yes · routes from: mapbox · speed limits from: mg4 · online: yes
+Offline area: none
+Map view: standard · map on screen: standard
+Arrow: picture (arrow)
+Frame rate: auto · map detail: full · steering wheel: left (traffic on the right)
+Night signals: system setting auto · screen day since 09:04:58 · config day since 09:04:58 · setting day since 09:04:58 · theme auto
+Heat: cool · cool running: off
+Chip: s5e9945 / s5e9945 / s5e9945 · safer drawing step 0 · weaker device · fast map drawing: on
+Last session didn't close normally: open 0 min 0 s, Android says: the app was updated (on screen; stop com.headunit.nav.public.fr due to killDueToPackageUpdate). Speed then: 0 mph. Last note (Sun Dec 06 07:31:16 GMT+01:00 2026): app memory 26 MB + native 19 MB; unit free 1907 of 7223 MB; 
+Mapbox token: pk.… looks whole
+Démo : ×0 · 0 m sur 0 · départ choisi : non · aperçu : false · -
+Adresses (BAN) : -
+Fichier des radars de France : 4628 radars (fichier du 2026-12-04)
+Gyroscope (flèche dans les virages) : actif, accords avec le GPS 0, désaccords 0
+Consommation VE pour le trajet : ×1,00 (température ? °C, vitesse moyenne ? km/h)
+Avance de la flèche : réglage 0.5, utilisée 0,5 s, retard GPS mesuré pas encore (0 virages, dernier —)
+Lampadaires : désactivés
+Agglomération (panneaux OSM) : hors agglomération, 0 panneaux connus autour
+Radars : activés · 7 autour · 7 affichés · dernière recherche : fichier France : 7 · OpenStreetMap : overpass-api: Connection reset; mail.ru: HTTP 504; kumi: Value <?xml of type java.lang.String cannot be converted to JSONObject; private.coffee: Value <?xml of type java.lang.String cannot be converte · Nominatim : - · zones : 
+Carte : mapbox://styles/mapbox/standard · satellite : non
+Mises à jour :
+03/12 17:02:45 installation lancée vers com.google.android.packageinstaller (content://downloads/all_downloads/2349)
+03/12 17:03:06 installé : 1.0.206
+03/12 17:03:06 supprimé de Téléchargements : HorizonNav-1.0.206.apk
+03/12 17:39:50 téléchargé et vérifié 1.0.207 (69080957 octets)
+03/12 17:39:50 installation lancée vers com.google.android.packageinstaller (content://downloads/all_downloads/2350)
+03/12 17:40:14 installé : 1.0.207
+03/12 17:40:14 supprimé de Téléchargements : HorizonNav-1.0.207.apk
+04/12 19:01:05 téléchargé et vérifié 1.0.208 (69146017 octets)
+04/12 19:01:05 installation lancée vers com.google.android.packageinstaller (content://downloads/all_downloads/2355)
+04/12 19:01:28 installé : 1.0.208
+04/12 19:01:28 supprimé de Téléchargements : HorizonNav-1.0.208.apk
+06/12 07:30:50 téléchargé et vérifié 1.0.209 (69146921 octets)
+06/12 07:30:50 installation lancée vers com.google.android.packageinstaller (content://downloads/all_downloads/2361)
+06/12 07:31:16 installé : 1.0.209
+06/12 07:31:17 supprimé de Téléchargements : HorizonNav-1.0.209.apk
+Limitations (MG4Dash) : 70 · paquets : p45_5.bin chargé (8683 cases, 164 ms) · 96 en ligne · secondary (paquet OSM) · position gps ±4 m à 09:05:06 · tuiles 2/2 (stockage 0, réseau 0) · aucune tuile chargée
+
+Limitations (dernières) :
+06/12 08:12:10 MG4Dash : 70 · 70 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:12:10 · tuiles 4/4 (stock @ 45.30951,4.75178
+06/12 08:12:20 MG4Dash : 50 · 50 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:12:20 · tuiles 5/5 (stock @ 45.30984,4.75374
+06/12 08:12:47 MG4Dash : 70 · 70 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:12:47 · tuiles 4/4 (stock @ 45.31138,4.75732
+06/12 08:13:26 MG4Dash : 50 · 50 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:13:26 · tuiles 3/3 (stock @ 45.31077,4.76452
+06/12 08:14:07 MG4Dash : 70 · 70 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:14:07 · tuiles 2/2 (stock @ 45.31385,4.76854
+06/12 08:14:24 MG4Dash : 50 · 50 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:14:24 · tuiles 3/3 (stock @ 45.31567,4.76660
+06/12 08:17:51 MG4Dash : 80 · 80 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:17:51 · tuiles  @ 45.31630,4.78975
+06/12 08:18:40 MG4Dash : 50 · 50 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:18:40 · tuiles  @ 45.31849,4.80423
+06/12 08:19:26 entrée en agglomération : Chanas @ 45.31899,4.80952
+06/12 08:19:27 MG4Dash : inconnue · inconnue · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · motorway_link (paquet OSM) · position gps ±0 m à 08:19:27 · tuile @ 45.31907,4.80954
+06/12 08:20:34 MG4Dash : 130 · 130 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · motorway (paquet OSM) · position gps ±0 m à 08:20:34 · tuiles 4/4 (sto @ 45.31975,4.81198
+06/12 08:23:01 MG4Dash : inconnue · inconnue · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · motorway_link (paquet OSM) · position gps ±0 m à 08:23:01 · tuile @ 45.28140,4.82291
+06/12 08:23:04 MG4Dash : 130 · 130 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · motorway (paquet OSM) · position gps ±0 m à 08:23:04 · tuiles 4/4 (sto @ 45.28070,4.82342
+06/12 08:23:27 sortie d'agglomération @ 45.27575,4.82781
+06/12 08:26:03 entrée en agglomération : Albon @ 45.24228,4.84090
+06/12 08:28:43 sortie d'agglomération @ 45.20442,4.87607
+06/12 08:37:10 MG4Dash : 70 · 70 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · motorway_link (paquet OSM) · position gps ±0 m à 08:37:10 · tuiles 4/4  @ 45.06913,4.86975
+06/12 08:37:14 MG4Dash : 50 · 50 · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · motorway_link (paquet OSM) · position gps ±0 m à 08:37:14 · tuiles 4/4  @ 45.06844,4.87024
+06/12 08:38:31 MG4Dash : 80 · 80 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:38:31 · tuiles  @ 45.07047,4.86477
+06/12 08:39:25 MG4Dash : 50 · 50 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:39:25 · tuiles  @ 45.06849,4.87422
+06/12 08:40:07 MG4Dash : 80 · 80 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:40:07 · tuiles  @ 45.06689,4.88208
+06/12 08:41:32 MG4Dash : 50 · 50 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:41:32 · tuiles  @ 45.06130,4.90478
+06/12 08:41:53 MG4Dash : 80 · 80 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:41:53 · tuiles  @ 45.05890,4.90700
+06/12 08:42:37 MG4Dash : 50 · 50 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:42:37 · tuiles  @ 45.05398,4.91774
+06/12 08:43:01 MG4Dash : 80 · 80 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:43:01 · tuiles  @ 45.05339,4.92462
+06/12 08:44:17 MG4Dash : 50 · 50 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:44:17 · tuiles  @ 45.05163,4.94304
+06/12 08:44:33 MG4Dash : 80 · 80 (estimée) · paquets : p45_4.bin chargé (9636 cases, 329 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:44:33 · tuiles  @ 45.05231,4.94731
+06/12 08:46:58 MG4Dash : 50 · 50 · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:46:58 · tuiles 4/4 (stock @ 45.05101,4.98134
+06/12 08:47:28 MG4Dash : 80 · 80 · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:47:28 · tuiles 3/3 (stock @ 45.04983,4.98595
+06/12 08:48:14 MG4Dash : 70 · 70 · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:48:14 · tuiles 3/3 (stock @ 45.04792,4.99523
+06/12 08:48:20 MG4Dash : 50 · 50 (estimée) · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:48:20 · tuiles  @ 45.04774,4.99586
+06/12 08:48:29 MG4Dash : 80 · 80 (estimée) · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:48:29 · tuiles  @ 45.04763,4.99733
+06/12 08:49:01 MG4Dash : 70 · 70 · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:49:01 · tuiles 2/2 (stock @ 45.04615,5.00542
+06/12 08:49:51 MG4Dash : 80 · 80 (estimée) · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · primary (paquet OSM) · position gps ±0 m à 08:49:51 · tuiles  @ 45.04495,5.01530
+06/12 08:49:52 MG4Dash : 70 · 70 · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · secondary (paquet OSM) · position gps ±0 m à 08:49:52 · tuiles 2/2 (sto @ 45.04494,5.01545
+06/12 08:50:05 MG4Dash : 50 · 50 · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · secondary (paquet OSM) · position gps ±0 m à 08:50:05 · tuiles 2/2 (sto @ 45.04451,5.01767
+06/12 08:50:35 MG4Dash : 70 · 70 · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · secondary (paquet OSM) · position gps ±0 m à 08:50:35 · tuiles 3/3 (sto @ 45.04365,5.02248
+06/12 08:51:05 MG4Dash : 50 · 50 · paquets : p45_5.bin chargé (8683 cases, 221 ms) · 96 en ligne · secondary (paquet OSM) · position gps ±0 m à 08:51:05 · tuiles 2/2 (sto @ 45.04339,5.02795
+06/12 09:04:58 MG4Dash : inconnue · inconnue · routes pas encore chargées · paquets : — · tuiles 0/2 (stockage 0, réseau 0) · aucune tuile chargée @ 45.04305,5.02718
+06/12 09:05:00 MG4Dash : 70 · 70 · paquets : p45_5.bin chargé (8683 cases, 164 ms) · 96 en ligne · secondary (paquet OSM) · position gps ±20 m à 09:05:00 · tuiles 2/2 (st @ 45.04304,5.02727
+Install record: installer=com.android.vending · initiating=com.google.android.packageinstaller
+
+Last routes ended:
+05 Dec 14:40:04 · car · work · CarOverlayKt:1047 < CarOverlayKt:0 < CarOverlayKt:0 < CarOverlayKt:290
+05 Dec 18:40:23 · car · other · CarOverlayKt:1047 < CarOverlayKt:0 < CarOverlayKt:0 < CarOverlayKt:290
+06 Dec 07:34:14 · phone · other · ImmersiveNavKt:2039 < ImmersiveNavKt:0 < ImmersiveNavKt:0 < ComponentsKt:76
+06 Dec 08:41:28 · car · other · CarOverlayKt:1047 < CarOverlayKt:0 < CarOverlayKt:0 < CarOverlayKt:290
+06 Dec 08:51:38 · car · other · NavEngine:8608 · arrived: end of route · route 10793 m, 24 m left, 33 m from the destination, speed 28 km/h, stationary 0 s, mode live, started 601 s ago
+
+Car search card closed:
+27 Nov 18:47:15 · empty · CarNavSession:355 < CarNavSession:0 < CarNavSession:0 < CarNavSession:338
+27 Nov 18:47:19 · empty · CarNavSession:355 < CarNavSession:0 < CarNavSession:0 < CarNavSession:338
+27 Nov 18:47:24 · empty · CarNavSession:355 < CarNavSession:0 < CarNavSession:0 < CarNavSession:338
+27 Nov 18:47:50 · empty · CarNavSession:355 < CarNavSession:0 < CarNavSession:0 < CarNavSession:338
+27 Nov 18:48:00 · empty · CarNavSession:355 < CarNavSession:0 < CarNavSession:0 < CarNavSession:338
+
+Music lowered and given back:
+06 Dec 08:49:38 · music lowered for the voice
+06 Dec 08:49:41 · music given back after the voice (2.5 s)
+06 Dec 08:50:35 · music lowered for the voice
+06 Dec 08:50:38 · music given back after the voice (2.5 s)
+06 Dec 08:51:03 · music lowered for the voice
+06 Dec 08:51:05 · music given back after the voice (2.5 s)
+06 Dec 08:51:22 · music lowered for the voice
+06 Dec 08:51:25 · music given back after the voice (2.5 s)
+
+Connection problems:
+28 Nov 16:35:42 · Mapbox directions/v5 · GaiException: android_getaddrinfo failed: EAI_NODATA (No address associated with hostname) · mobile data
+28 Nov 16:36:00 · Mapbox directions/v5 · SocketException: Socket closed · mobile data
+28 Nov 16:36:00 · TomTom route · SocketException: Socket closed · mobile data
+02 Dec 17:15:40 · Mapbox search/geocode · SocketTimeoutException: failed to connect to api.mapbox.com/3.164.182.68 (port 443) from /192.168.1.26 (port 52340) after 6000ms · wifi
+02 Dec 19:04:57 · TomTom route · SocketException: Socket closed · wifi
+02 Dec 19:04:58 · Mapbox directions/v5 · SocketException: Socket closed · wifi
+
+In the background today:
+GPS 0 h 0 min (with a route 0 h 0 min) · online requests 1 (Overpass 1)
+
+How the app last ended (Android's record):
+06 Dec 09:00:35 · other · [TOO MANY EMPTY PROCS] too many empty
+06 Dec 07:34:16 · closed by you (swiped away or Close) · [REMOVE TASK] remove task
+06 Dec 07:31:28 · closed by you (swiped away or Close) · [REMOVE TASK] remove task
+06 Dec 07:31:13 · the app was updated · stop com.headunit.nav.public.fr due to killDueToPackageUpdate
