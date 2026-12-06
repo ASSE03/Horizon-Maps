@@ -7223,6 +7223,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     val hideFuel: Boolean get() = prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV" && !prefs.b(PreferenceKeys.EV_SHOW_FUEL, false)
 
     /** What the driver's display shows (Android Auto's instrument cluster): where your arrow is, the way the map faces, the route. */
+    /** Fork FR : pour l'écran conducteur : les radars affichés sur la carte principale, les couleurs du trafic de l'itinéraire, et la limitation affichée (km/h ou mph, arrondie à 5). */
+    val clusterCams: List<LL> get() = camsShown ?: emptyList()
+    val clusterSev: IntArray? get() = if (!previewing) route?.sev else null
+    val clusterLimit: Int? get() = speedLimit?.let { (Math.round(it * (if (imperial) 2.23694 else 3.6) / 5.0) * 5).toInt() }
+
     fun clusterState(): Triple<LL, Double, List<LL>>? {
         val p = gPos ?: fix?.pos ?: return null
         val r = if (!previewing) route?.pts ?: emptyList() else emptyList()

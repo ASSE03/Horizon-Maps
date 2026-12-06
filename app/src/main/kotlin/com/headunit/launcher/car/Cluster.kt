@@ -173,7 +173,21 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             root.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply { topMargin = (8 * dens).toInt() })
             // (placed again once it has its size, so the bottom setting keeps it just inside the display)
             card.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) main.post { placeCard() } }
-            cardView = card; cardTurn = turnRow; cardArrow = arrow; cardDist = dist; cardStreet = street; cardTrip = trip; barDens = dens
+            // Fork FR : la limitation, en petit en bas à gauche (rond blanc cerclé de rouge, rouge pâle quand vous la dépassez)
+            val lim = android.widget.TextView(ctx).apply {
+                gravity = android.view.Gravity.CENTER
+                setTextColor(0xFF111111.toInt())
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                includeFontPadding = false
+                visibility = android.view.View.GONE
+            }
+            val limPx = (44 * dens * small).toInt().coerceAtLeast((30 * dens).toInt())
+            lim.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, limPx * 0.40f)
+            root.addView(lim, FrameLayout.LayoutParams(limPx, limPx, android.view.Gravity.BOTTOM or android.view.Gravity.START).apply {
+                leftMargin = (8 * dens).toInt(); bottomMargin = ((if (prefs.s(PreferenceKeys.MAPBOX_LOGO, "tr") == "bl") 34 else 8) * dens).toInt()
+            })
+            limitView = lim; limitPx = limPx
+                        cardView = card; cardTurn = turnRow; cardArrow = arrow; cardDist = dist; cardStreet = street; cardTrip = trip; barDens = dens
             owner.start()
             root.setViewTreeLifecycleOwner(owner)
             root.setViewTreeSavedStateRegistryOwner(owner)
@@ -204,6 +218,12 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         placeCard()
     }
     private var cardView: android.widget.LinearLayout? = null
+    private var limitView: android.widget.TextView? = null
+    private var limitPx = 0
+    private var limitSet = ""
+    private var camsSet: List<LL>? = null
+    private var sevSet: IntArray? = null
+    private var trafficSet: Boolean? = null
     private var cardTurn: android.view.View? = null
     private var cardArrow: android.widget.TextView? = null
     private var cardDist: android.widget.TextView? = null
@@ -295,9 +315,38 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
         val pos = st?.first ?: lastKnown() ?: return
         val bearing = st?.second ?: 0.0
         val route = st?.third ?: emptyList()
-        if (route !== routeShown) {
-            routeShown = route
-            try { m.setRoute(route, emptyList()) } catch (x: Exception) { }
+        // Fork FR : l'itinéraire avec les couleurs du trafic, le trafic sur les routes et les radars, comme sur l'écran principal
+        val sev = if (route.isNotEmpty()) e?.clusterSev else null
+        if (route !== routeShown || sev !== sevSet) {
+            routeShown = route; sevSet = sev
+            try { m.setRoute(route, emptyList(), sev) } catch (x: Exception) { }
+        }
+        val trafficOn = prefs.b(PreferenceKeys.TRAFFIC, true) && !com.headunit.launcher.Plus.free
+        if (trafficOn != trafficSet) {
+            trafficSet = trafficOn
+            try { m.setTraffic(trafficOn); m.setTrafficGreen(prefs.b(PreferenceKeys.TRAFFIC_GREEN, false)) } catch (x: Exception) { }
+        }
+        val cams = e?.clusterCams ?: emptyList()
+        if (cams != camsSet) { camsSet = cams; try { m.setCameras(cams) } catch (x: Exception) { } }
+        val lv = limitView
+        if (lv != null) {
+            val n = e?.clusterLimit
+            val over = e?.overLimit == true
+            val key = "$n|$over"
+            if (key != limitSet) {
+                limitSet = key
+                if (n == null) lv.visibility = android.view.View.GONE
+                else {
+                    lv.text = n.toString()
+                    lv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, limitPx * (if (n >= 100) 0.34f else 0.42f))
+                    lv.background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(if (over) 0xFFFFC9C9.toInt() else android.graphics.Color.WHITE)
+                        setStroke((limitPx * 0.11f).toInt().coerceAtLeast(3), 0xFFD32F2F.toInt())
+                    }
+                    lv.visibility = android.view.View.VISIBLE
+                }
+            }
         }
         // the arrow follows the car screen's Arrow size (it used to stay at the map's own, much bigger, size on the driver's display)
         val arrowPct = prefs.i(PreferenceKeys.CAR_ARROW_SIZE, 100).coerceIn(30, 180)

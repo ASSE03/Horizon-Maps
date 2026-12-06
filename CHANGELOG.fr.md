@@ -5,6 +5,7 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Écran conducteur : le trafic sur les routes et sur l'itinéraire, les radars, et la limitation en petit en bas à gauche (rouge pâle quand vous la dépassez).
 - Choix de l'itinéraire redessiné : un seul panneau plein ; Départ, Étapes et « ⋯ » (favori, domicile, travail, enregistrer, envoyer à la voiture, survol) s'ouvrent sous leur bouton ; la démo du fork (départ au choix, vitesse ×1 à ×8) est dans « ⋯ ».
 - Lieux sur la carte : stations-service, bornes et parkings en icônes nettes qui restent en conduisant (Réglages › Sur la carte › Lieux sur la carte).
 - Lieux proches (boutons ronds) affichés sur la carte avec des numéros.
