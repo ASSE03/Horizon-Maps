@@ -289,6 +289,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Alertes police", "Le bandeau et la voix pour la police qui règle la circulation", "Dangers", 7),
     SettingRef("Carte de direction complète quand le virage est loin", "Désactivé : une seule ligne fine tant que le virage est loin, pour voir plus de carte", "Tailles", 13),
     SettingRef("Emplacement du nom de la route", "Sous la flèche, en bas ou désactivé", "En conduisant", 9),
+    SettingRef("La nuit comme au crépuscule", "La lumière douce du soir la nuit au lieu du noir complet", "Jour et nuit", 0),
     SettingRef("Version", "", "Horizon Nav", 17),
     SettingRef("Version", "", "Horizon Nav", 17),
     SettingRef("Version", "", "Horizon Nav", 17),

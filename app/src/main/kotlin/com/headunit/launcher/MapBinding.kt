@@ -44,6 +44,7 @@ import com.mapbox.maps.toMapboxImage
 import com.mapbox.maps.extension.style.expressions.generated.Expression
 import com.mapbox.maps.extension.style.layers.Layer
 import com.mapbox.maps.extension.style.layers.addLayer
+import com.mapbox.maps.extension.style.layers.addLayerAbove
 import com.mapbox.maps.extension.style.layers.addLayerBelow
 import com.mapbox.maps.extension.style.layers.getLayer
 import com.mapbox.maps.extension.style.layers.generated.CircleLayer
@@ -208,6 +209,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 // picture of the same shape for the rest of this run
                 if (modelShape == "own") { ownFailed = true; ownFailedStamp = ownStamp; ownFailReason = (e.message ?: "").take(120); onOwnModelFailed?.invoke(ownFailReason) } else modelBroken = true
                 modelWanted = false; reinstall()
+            }
+            // the 3D beacon model couldn't be loaded: the flat pictures of them instead (until the app is restarted)
+            else if (beacon3dOn && e.sourceId == "dl-beacon3d") main0.post {
+                beaconBroken = true; beacon3dOn = false
+                try { layer("dl-beacon")?.visibility(vis(true)); layer("dl-beacon3d-l")?.visibility(vis(false)) } catch (x: Throwable) { }
             }
             // a piece of Mapbox's map itself (not one of the app's extras, like traffic) couldn't be loaded
             else if ((e.type == MapLoadingErrorType.TILE || e.type == MapLoadingErrorType.SOURCE) && !(e.sourceId ?: "").startsWith("dl-")) {
@@ -448,7 +454,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         lite = v != "full"
         try { glowLayer?.visibility(vis(!lite)) } catch (e: Exception) { }
         // to or from the classic map: a different style; between full and lite: just Standard's settings
-        if (wasLightest || v == "lightest") { if (isMapboxStyle(wantedStyle)) setStyleUrl(baseStyle()) }
+        if (wasLightest || v == "lightest") { if (isMapboxStyle(wantedStyle)) setStyleUrl(baseStyle()) else if (ownLookMap() && style != null) reinstall() }
         else {
             setBase("show3dObjects", Value.valueOf(buildings3d && v == "full"))
             setBase("showPointOfInterestLabels", Value.valueOf(!lite && !poiMoving))
@@ -549,7 +555,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     private fun applyLight(p: String) {
         if (p == lightPreset) return
+        val wasDusk = lightPreset == "dusk" || lightPreset == "dawn"
         lightPreset = p
+        // (TomTom's map has its own dusk colours: painted again as dusk starts or ends)
+        if (isTomTomMap() && style != null && wasDusk != (p == "dusk" || p == "dawn")) main0.post { reinstall() }
         setBase("lightPreset", Value.valueOf(satLight(p)))
         // Horizon at night: the buildings their own colour (below). Back to day, Mapbox's own building colours return; a colour once
         // given can't be taken back while the map is showing, so the map is loaded again (only at that switch, once or twice a day)
@@ -670,6 +679,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** The app's own light for now, or null for Mapbox's own. */
     private fun wantedLights(): String? {
+        if (ownLookMap() && !satellite && !slotsOn) return tomTomLights()
         if (!slotsOn || satellite) return null
         val o = lightOpts
         return when (lightPreset) {
@@ -677,14 +687,18 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 val k = o.nightBright / 100.0
                 // the moon in its real place (with "Sun in its real place"): its light and shadows from where it is, as bright as
                 // it is full; once it has set, an even light with no shadows (dubrava4ever, #178)
+                // With Moonlight on there is always a moon: from where the real one is when it's up, otherwise (set, not risen yet)
+                // the low moon in the south-west below, so the switch never looks like it does nothing
                 if (o.sunReal) {
                     val m = try { val c = mbMap.cameraState.center; Sun.moon(c.latitude(), c.longitude(), System.currentTimeMillis()) } catch (e: Throwable) { null }
                     if (m != null) {
                         val (az, alt, lit) = m
-                        return if (alt > 2.0) {
-                            val str = (if (o.moon) o.moonStr else 60) / 100.0 * (0.35 + 0.65 * lit)
-                            lightJson("#8C9CE0", 0.085 * k, "#C8D8FF", 0.22 * k * str, az, (90.0 - alt).coerceIn(15.0, 80.0), o.shadows, 0.7)
-                        } else lightJson("#B4BCE6", 0.12 * k, "#D2DCFF", 0.04 * k, 200.0, 20.0, false, 0.0)
+                        if (alt > 2.0) {
+                            // (a thin moon still shows with Moonlight on: no weaker than 60% of full)
+                            val str = if (o.moon) o.moonStr / 100.0 * (0.6 + 0.4 * lit) else 0.6 * (0.35 + 0.65 * lit)
+                            return lightJson("#8C9CE0", 0.085 * k, "#C8D8FF", 0.22 * k * str, az, (90.0 - alt).coerceIn(15.0, 80.0), o.shadows, 0.7)
+                        }
+                        if (!o.moon) return lightJson("#B4BCE6", 0.12 * k, "#D2DCFF", 0.04 * k, 200.0, 20.0, false, 0.0)
                     }
                 }
                 if (!o.moon && o.nightBright == 100 && o.shadows) return null
@@ -838,7 +852,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             mbMap.loadStyle(if (standard) wrapperJson(url) else url) { st ->
                 if (token != styleToken) return@loadStyle
                 style = st
-                if (url.contains("/assets/styles/")) { ttFieldOrig.clear(); tomTomLabels(st, L.locale) }
+                if (url.contains("/assets/styles/")) { ttFieldOrig.clear(); ttFillOrig.clear(); tomTomLabels(st, L.locale) }
                 try { install(st) } catch (e: Throwable) { android.util.Log.w("MapBinding", "install failed", e) }
                 onStyleLoaded?.invoke()
             }
@@ -1403,7 +1417,55 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     }
 
     // (one picture with both beacons, at the crossing itself: see beaconBitmap)
-    private fun beaconFeats(): List<Feature> = crossings.filter { it.third }.map { (p, _, _) -> Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)) }
+    // (one pair of beacons for crossings close together: a junction or a dual carriageway has a crossing on each arm, and their pairs
+    // piled up into five or six poles; the stripes are still painted on every crossing)
+    private fun beaconSpots(): List<Pair<LL, Double>> {
+        val kept = ArrayList<Pair<LL, Double>>()
+        for ((p, b, zebra) in crossings) if (zebra && kept.none { Geo.dist(it.first, p) < 30.0 }) kept += p to b
+        return kept
+    }
+    private fun beaconFeats(): List<Feature> = beaconSpots().map { (p, _) -> Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)) }
+
+    /** The 3D beacons: a pole on each kerb, 5 m either side of the crossing's middle across the road (the most 60 crossings, so a busy town stays light). */
+    private fun beaconModels(): Value {
+        val models = HashMap<String, Value>()
+        for ((i, spot) in beaconSpots().take(60).withIndex()) {
+            val (p, b) = spot
+            for ((k, turn) in listOf(90.0, -90.0).withIndex()) {
+                val r = Math.toRadians(b + turn)
+                val lat = p.lat + 5.0 * Math.cos(r) / 111320.0
+                val lon = p.lon + 5.0 * Math.sin(r) / (111320.0 * Math.cos(Math.toRadians(p.lat)).coerceAtLeast(0.2))
+                val m = HashMap<String, Value>()
+                m["uri"] = Value("asset://models/beacon.glb")
+                m["position"] = Value(listOf(Value(lon), Value(lat)))
+                m["orientation"] = Value(listOf(Value(0.0), Value(0.0), Value(0.0)))
+                models["b${i}_$k"] = Value(m)
+            }
+        }
+        // (never empty: a model source with no models may be refused, which would leave the flat pictures on; this one sits far out at sea)
+        if (models.isEmpty()) {
+            val m = HashMap<String, Value>()
+            m["uri"] = Value("asset://models/beacon.glb")
+            m["position"] = Value(listOf(Value(0.0), Value(0.0)))
+            m["orientation"] = Value(listOf(Value(0.0), Value(0.0), Value(0.0)))
+            models["none"] = Value(m)
+        }
+        return Value(models)
+    }
+    /** The 3D beacons are on the map (the flat pictures are the backup if the map can't load the model). */
+    private var beacon3dOn = false
+    private var beaconBroken = false
+    /** Settings > On your route > 3D Belisha beacons: off shows the flat pictures instead (#605). */
+    private var beacons3dWanted = true
+    fun setBeacons3d(on: Boolean) {
+        main0.post {
+            if (on == beacons3dWanted) return@post
+            beacons3dWanted = on
+            if (style != null) reinstall()
+        }
+    }
+    /** The spots the 3D beacons were last sent for. */
+    private var beaconsSent: List<Pair<LL, Double>>? = null
 
     /** Stop signs on the route (from OpenStreetMap), drawn as small red octagon badges standing at the junction. */
     private var stopSigns: List<LL> = emptyList()
@@ -1423,6 +1485,37 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             giveWaySigns = list
             try { src("dl-giveways")?.featureCollection(FeatureCollection.fromFeatures(giveWayFeats())) } catch (e: Throwable) { }
         }
+    }
+
+    /** Yellow box junctions on the route (#603), drawn as a small badge with the yellow criss-cross. */
+    private var boxJunctions: List<LL> = emptyList()
+    private fun boxFeats(): List<Feature> = boxJunctions.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }
+    fun setBoxJunctions(list: List<LL>) {
+        main0.post {
+            boxJunctions = list
+            try { src("dl-boxes")?.featureCollection(FeatureCollection.fromFeatures(boxFeats())) } catch (e: Throwable) { }
+        }
+    }
+
+    /** A box junction badge: white rim, dark face and a yellow criss-cross in a yellow frame, like the paint on the road. */
+    private fun boxBitmap(): Bitmap {
+        val s = 72
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFFFFFFFF.toInt(); c.drawRoundRect(2f, 2f, s - 2f, s - 2f, 14f, 14f, p)
+        p.color = 0xFF2B2B2B.toInt(); c.drawRoundRect(8f, 8f, s - 8f, s - 8f, 10f, 10f, p)
+        val a = 14f; val b = s - 14f; val w = b - a
+        p.color = 0xFFFFC800.toInt(); p.style = Paint.Style.STROKE; p.strokeWidth = 5f; p.strokeCap = Paint.Cap.BUTT
+        c.save(); c.clipRect(a, a, b, b)
+        for (k in -1..1) {
+            val x = a + k * w / 2f
+            c.drawLine(x, a, x + w, b, p)
+            c.drawLine(x + w, a, x, b, p)
+        }
+        c.restore()
+        c.drawRect(a, a, b, b, p)
+        return bmp
     }
 
     /** A stop sign: a red octagon with a white rim and STOP across it (drawn at 2x, shown at half). */
@@ -1472,6 +1565,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 src("dl-zebras")?.featureCollection(FeatureCollection.fromFeatures(zebraFeats()))
                 src("dl-beacons")?.featureCollection(FeatureCollection.fromFeatures(beaconFeats()))
             } catch (e: Throwable) { }
+            // (the models are sent again only when the beacons' spots change: each send makes the map load them all again)
+            if (beacon3dOn) { val spots = beaconSpots(); if (spots != beaconsSent) try { beaconsSent = spots; style?.setStyleSourceProperty("dl-beacon3d", "models", beaconModels()) } catch (e: Throwable) { } }
         }
     }
 
@@ -2071,7 +2166,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val text = Expression.fromRaw("[\"step\",[\"zoom\"],\"\",15.5,[\"get\",\"name\"]]")
             val l = SymbolLayer("dl-poi-icons", "dl-streets").sourceLayer("poi_label").inSlot(TOP)
                 .iconImage(icon).iconAllowOverlap(false).iconIgnorePlacement(false).iconPitchAlignment(IconPitchAlignment.VIEWPORT)
-                .iconEmissiveStrength(1.0).iconSize(zoomed(1.0, 10.5 to 0.8, 12 to 0.9, 15 to 1.3, 18 to 1.5))
+                .iconEmissiveStrength(1.0)
+                // (sized like the other signs, from the app's own screen scale: a fixed picture size came out far bigger on a head
+                // unit's low-density screen than on a phone, where it was right)
+                .iconSize(sized("dl-poi-icons") { signSize("dl-poi-fuel", SIGN_POI, routeMin = false) })
                 .textField(text).textFont(listOf("DIN Pro Medium", "Arial Unicode MS Regular")).textSize(12.0).textColor("#FFFFFF").textHaloColor("rgba(0,0,0,0.7)").textHaloWidth(1.4).textEmissiveStrength(1.0)
                 .textAnchor(TextAnchor.TOP).textOffset(listOf(0.0, 1.3)).textOptional(true).textMaxWidth(8.0)
                 .minZoom(10.5)
@@ -2723,7 +2821,11 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                     var foundCams: List<LL> = emptyList()
                     var camsMissed = false
                     // a downloaded area covering this stretch: its traffic lights and cameras, straight from the files
-                    val area = OfflineRouter.areaFor(ctx, ch.first(), ch.last()) ?: OfflineRouter.areaFor(ctx, ch[ch.size / 2])
+                    // (only when the whole stretch is inside it: one that runs out of the area used to be taken from the files alone, which
+                    // have nothing past their edge, so the lights stopped at the edge of the downloaded map, GitHub #601. Such a stretch is
+                    // searched online, with the files' lights added)
+                    val whole = OfflineRouter.areaFor(ctx, *ch.toTypedArray())
+                    val area = whole ?: OfflineRouter.areaFor(ctx, ch[ch.size / 2])
                     val pd = area?.let { OfflineRouter.packDir(ctx, it) }
                     var s0 = 90.0; var n0 = -90.0; var w0 = 180.0; var e0 = -180.0
                     for (p in ch) { s0 = minOf(s0, p.lat); n0 = maxOf(n0, p.lat); w0 = minOf(w0, p.lon); e0 = maxOf(e0, p.lon) }
@@ -2735,14 +2837,14 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                     }
                     val packLights = fromPack("signals.tsv")
                     val packCams = fromPack("cameras.tsv")
-                    if (packLights != null || packCams != null) usedPack = true
-                    if (packLights != null && packCams != null) { found = packLights; foundCams = packCams }
+                    if (whole != null && (packLights != null || packCams != null)) usedPack = true
+                    if (whole != null && packLights != null && packCams != null) { found = packLights; foundCams = packCams }
                     else for (attempt in 0 until 5) {
                         if (token != signalToken) return@Thread
                         try {
                             val online = Overpass.routeFeatures(ch, 30)
-                            found = packLights ?: online.first
-                            foundCams = packCams ?: online.second
+                            found = if (whole != null) packLights ?: online.first else (online.first + (packLights ?: emptyList())).distinct()
+                            foundCams = if (whole != null) packCams ?: online.second else (online.second + (packCams ?: emptyList())).distinct()
                             break
                         } catch (e: Throwable) {
                             signalErr = (e.message ?: e.javaClass.simpleName).take(80)
@@ -2853,7 +2955,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val dayLook = !nightStyle
         bubImgs.clear(); laneImgs.clear()
         // the classic map in the Horizon colours
-        if (!slotsOn && !satellite && (hzFamily() || classicThemed() || recolourBase || (customOn && !isMapboxStyle(wantedStyle)))) try { recolourClassic(st) } catch (e: Throwable) { }
+        // (not the OpenStreetMap map in the Horizon colours: it's drawn in them already, day, dusk and night, see [OsmStyle])
+        if (!slotsOn && !satellite && !osmOwnColours() && (hzFamily() || classicThemed() || recolourBase || (customOn && !isMapboxStyle(wantedStyle)))) try { recolourClassic(st) } catch (e: Throwable) { }
+        // TomTom's map: softer buildings, fewer small labels (whatever its colours)
+        if (!slotsOn) tomTomLook(st)
         // Standard's newer settings are set once it's loaded (so a style that doesn't know one can't stop the map loading)
         if (!satellite) {
             setBase("show3dObjects", Value.valueOf(buildings3d && MapStylePolicy.supportsFullDetailFeatures(mapDetail)))
@@ -2946,6 +3051,12 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addL(st, SymbolLayer("dl-giveway", "dl-giveways").inSlot(TOP).iconImage("dl-giveway").iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconAnchor(IconAnchor.BOTTOM).iconPitchAlignment(IconPitchAlignment.VIEWPORT)
             .iconSize(sized("dl-giveway") { signSize("dl-giveway", SIGN_SMALL) }).iconEmissiveStrength(1.0).minZoom(14.0))
+        // box junctions (#603): the same small upright badge as the signs
+        addImg(st, "dl-box", boxBitmap())
+        addS(st, GeoJsonSource.Builder("dl-boxes").featureCollection(FeatureCollection.fromFeatures(boxFeats())).build())
+        addL(st, SymbolLayer("dl-box", "dl-boxes").inSlot(TOP).iconImage("dl-box").iconAllowOverlap(true).iconIgnorePlacement(true)
+            .iconAnchor(IconAnchor.BOTTOM).iconPitchAlignment(IconPitchAlignment.VIEWPORT)
+            .iconSize(sized("dl-box") { signSize("dl-box", SIGN_SMALL) }).iconEmissiveStrength(1.0).minZoom(14.0))
         // (on top of the whole map like the traffic lights, so street names don't cover them, #567)
         addL(st, SymbolLayer("dl-beacon", "dl-beacons").iconImage("dl-beacon").iconAllowOverlap(true).iconIgnorePlacement(true)
             .iconAnchor(IconAnchor.BOTTOM).iconPitchAlignment(IconPitchAlignment.VIEWPORT)
@@ -2953,6 +3064,20 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             // phone screen, where the picture is shrunk to the screen's density, so they seemed to be missing, #427. Both poles in one
             // picture, short and set apart, #481.)
             .iconSize(sized("dl-beacon") { signSize("dl-beacon", SIGN_BEACON, fallbackW = 120f, routeMin = false) }).iconEmissiveStrength(1.0).minZoom(14.0))
+        // the same beacons as real 3D models (a striped pole with an amber globe), a pole on each kerb; the flat picture above is hidden
+        // while they show, and comes back if the map can't load the model
+        beacon3dOn = false
+        if (!beaconBroken && beacons3dWanted) try {
+            val props = HashMap<String, Value>()
+            props["type"] = Value("model")
+            props["models"] = beaconModels()
+            beaconsSent = beaconSpots()
+            st.addStyleSource("dl-beacon3d", Value(props))
+            addL(st, ModelLayer("dl-beacon3d-l", "dl-beacon3d").modelType(ModelType.COMMON_3D).modelScale(beaconScale())
+                .modelCastShadows(false).modelReceiveShadows(false).modelEmissiveStrength(0.5).minZoom(14.0))
+            beacon3dOn = st.styleLayerExists("dl-beacon3d-l")
+            if (beacon3dOn) st.getLayer("dl-beacon")?.visibility(Visibility.NONE)
+        } catch (e: Throwable) { beacon3dOn = false; android.util.Log.w("MapBinding", "3D beacons: ${e.message}") }
         // speed bumps and raised tables on the active route, from the same OpenStreetMap data as the warnings
         addImg(st, "dl-bump", speedBumpBitmap())
         addS(st, GeoJsonSource.Builder("dl-bumps").featureCollection(FeatureCollection.fromFeatures(speedBumpFeats())).build())
@@ -2978,12 +3103,18 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineOpacity(if (im) 0.62 else 0.4).visibility(vis(!lite))
         addL(st, glow, labelBelow); glowLayer = glow
         // by day a light blue edge, but deep enough to show against the light map
-        addL(st, ln("dl-route-casing", "dl-route").lineColor(if (dayLook) "#8AB6F0" else if (im) "#D4F4FF" else "#eaf2ff")
+        addL(st, ln("dl-route-casing", "dl-route").lineColor(if (dayLook) (if (ownLookMap() && hzFamily() && customRouteCol() == null) "#FFFFFF" else "#8AB6F0") else if (im) "#D4F4FF" else "#eaf2ff")
             .lineWidth(routeW(if (im) 1.5f else 1.25f)).lineOpacity(if (dayLook) 1.0 else if (im) 0.95 else 0.92), labelBelow)
         addL(st, ln("dl-route-line", "dl-route").lineColor(sevColor(im, dayLook)).lineWidth(routeW(if (im) 1.0f else 0.85f)), labelBelow)
         // ...and the route showing faintly through 3D buildings that stand in front of it: a see-through copy drawn above them
         if (ribbonOn && slotsOn && MapStylePolicy.supportsFullDetailFeatures(mapDetail)) addL(st, LineLayer("dl-route-xray", "dl-route").inSlot(TOP).lineEmissiveStrength(1.0)
             .lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND).lineColor(sevColor(im, dayLook)).lineWidth(routeW(0.7f)).lineOpacity(0.28))
+        // (TomTom's map has no slots: the see-through copy goes just above its 3D buildings, so it's drawn over them but under the names)
+        else if (ribbonOn && !slotsOn && ownLookMap() && !satellite && MapStylePolicy.supportsFullDetailFeatures(mapDetail)) try {
+            val top3d = st.styleLayers.lastOrNull { it.type == "fill-extrusion" }?.id
+            if (top3d != null) st.addLayerAbove(LineLayer("dl-route-xray", "dl-route").lineCap(LineCap.ROUND).lineJoin(LineJoin.ROUND)
+                .lineColor(sevColor(im, dayLook)).lineWidth(routeW(0.7f)).lineOpacity(0.28), top3d)
+        } catch (e: Throwable) { android.util.Log.w("MapBinding", "route x-ray: ${e.message}") }
         // tunnels on the route: the line turns dashed and see-through there (pale dashes over it)
         addS(st, GeoJsonSource.Builder("dl-tunnels").featureCollection(FeatureCollection.fromFeatures(tunnelLines.filter { it.size >= 2 }.map { line(it) })).build())
         addL(st, ln("dl-tunnel-dash", "dl-tunnels").lineCap(LineCap.BUTT).lineColor(if (dayLook) "#EEF2F7" else "#2B3150")
@@ -3252,7 +3383,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             // the Horizon colours' own 3D buildings
             try {
                 if (st.styleLayerExists("dl-building-3d")) st.setStyleLayerProperty("dl-building-3d", "visibility", Value.valueOf(if (b3d) "visible" else "none"))
-                else if (b3d && (hzFamily() || classicThemed())) recolourClassic(st)
+                // (not on the OpenStreetMap map, whose colours are its own: turning 3D buildings on repainted it)
+                else if (b3d && !osmOwnColours() && (hzFamily() || classicThemed())) recolourClassic(st)
+                // TomTom's and the OpenStreetMap map's own 3D buildings
+                if (ownLookMap()) tomTomLook(st)
             } catch (e: Throwable) { }
         }
     }
@@ -3315,6 +3449,17 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (m == poiMoving) return
         poiMoving = m
         if (!lite) setBase("showPointOfInterestLabels", Value.valueOf(!poiMoving))
+        ttPoiVisible()
+    }
+
+    /** TomTom's place icon layers (found when its map loads). */
+    private var ttPoiLayers: List<String> = emptyList()
+    /** On TomTom's map too, the place icons and names rest while you're on the move and come back when you stop. */
+    private fun ttPoiVisible() {
+        val st = style ?: return
+        if (!ownLookMap() || satellite) return
+        val v = Value.valueOf(if (poiMoving) "none" else "visible")
+        for (id in ttPoiLayers) try { st.setStyleLayerProperty(id, "visibility", v) } catch (e: Throwable) { }
     }
 
     /** (Kept for the old "Carte légère" switch; Map detail sets this now.) */
@@ -3347,18 +3492,68 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // the other themes (Ember, Mono Night, Arctic...): each colour as that theme shows it
         val themed = classicThemed()
         fun th(hex: String) = if (themed) ThemeLut.recolour(colours, hex, carTint, carTintStr) else hex
-        val land = th(own["land"] ?: if (dark) nt("#2D3358", "#303D55") else "#F4F2EE")
-        val water = th(own["water"] ?: if (dark) "#2A6682" else "#AADAF5")
-        val park = th(own["green"] ?: if (dark) "#2E5C5E" else "#CDEBC4")
-        val bld = th(own["buildings"] ?: if (dark) nt("#454C78", "#495874") else "#E7E5E1")
+        // TomTom's map in the Horizon colours: soft white buildings, white roads with cream main roads and soft yellow motorways,
+        // fresher parks and water, like TomTom's own examples (by day; at night in Horizon's slate blue, with light road edges).
+        // Twilight's purple night, the other themes and Custom colours keep their own colours.
+        val freshDay = !dark && hzFamily() && isTomTomMap()
+        val freshNight = slate && hzFamily() && isTomTomMap()
+        fun fd(old: String, new: String) = if (freshDay) new else old
+        // dusk and dawn on TomTom's map: the night look, but lighter and a touch violet, as Mapbox's evening light is
+        val dusk = freshNight && lightPreset in setOf("dusk", "dawn")
+        fun fn(old: String, new: String, duskV: String = new) = if (freshNight) (if (dusk) duskV else new) else old
+        val land = th(own["land"] ?: if (dark) nt("#2D3358", fn("#303D55", "#212831", "#262E44")) else fd("#F4F2EE", "#EEEDE8"))
+        val water = th(own["water"] ?: if (dark) "#2A6682" else fd("#AADAF5", "#B6DDF5"))
+        // (night and dusk greens on TomTom's map muted, as Mapbox's)
+        val park = th(own["green"] ?: if (dark) fn("#2E5C5E", "#33463B", "#3E5048") else fd("#CDEBC4", "#B8DEA3"))
+        val bld = th(own["buildings"] ?: if (dark) nt("#454C78", fn("#495874", "#33384A", "#474859")) else fd("#E7E5E1", "#E6DCCD"))
         // (by day the original made road fills 20% darker after painting them white: #CCCCCC)
-        val roadFill = th(own["roads"] ?: if (dark) nt("#464E7C", "#4A5B78") else "#CCCCCC")
-        val roadCase = th(if (dark) nt("#262B4B", "#293448") else "#DCDAD5")
-        val hwyFill = th(own["main"] ?: if (dark) nt("#5E67A0", "#63779B") else "#CCCCCC")
-        val hwyCase = th(if (dark) nt("#2B3052", "#2E394F") else "#CFCCC6")
+        val roadFill = th(own["roads"] ?: if (dark) nt("#464E7C", fn("#4A5B78", "#4B5163", "#5A5F76")) else fd("#CCCCCC", "#C5CDDA"))
+        val roadCase = th(if (dark) nt("#262B4B", fn("#293448", "#3A3F4E", "#464A5E")) else fd("#DCDAD5", "#AFB9C9"))
+        val hwyFill = th(own["main"] ?: if (dark) nt("#5E67A0", fn("#63779B", "#76829C", "#8A8FB4")) else fd("#CCCCCC", "#F4D58F"))
+        val hwyCase = th(if (dark) nt("#2B3052", fn("#2E394F", "#4C566C", "#5E6286")) else fd("#CFCCC6", "#D9B666"))
+        // main roads that aren't motorways (TomTom's map only, in the fresh colours): pale cream by day
+        val fresh = freshDay || freshNight
+        val mainFill = own["main"] ?: if (dark) (if (dusk) "#686D84" else "#575D70") else "#A9B5C8"
+        val mainCase = if (dark) (if (dusk) "#4C5064" else "#40455A") else "#95A1B5"
+        val mainWords = listOf("primary", "secondary")
+        val tt = isTomTomMap()
+        fun lulcColour(key: String): String = when {
+            listOf("parking", "driving").any { key.contains(it) } -> th(if (dark) nt("#323858", "#343F58") else "#E6E4E0")
+            listOf("wood", "forest", "tree").any { key.contains(it) } -> th(own["green"] ?: if (dark) "#28504F" else "#A3D28F")
+            listOf("park", "grass", "garden", "golf", "sport", "recreation", "leisure", "cemetery", "meadow", "playground", "zoo",
+                "nature", "heath", "green", "vegetation", "camp", "allotment").any { key.contains(it) } -> park
+            listOf("farm", "agricultur", "orchard", "vineyard").any { key.contains(it) } -> th(if (dark) "#2F4A4D" else "#DCEBCB")
+            listOf("education", "school", "universit", "college").any { key.contains(it) } -> th(if (dark) nt("#4A4566", "#4A4E63") else "#EEE2CB")
+            listOf("hospital", "medical", "health").any { key.contains(it) } -> th(if (dark) nt("#4E4268", "#52455E") else "#F5DADA")
+            listOf("sand", "beach", "dune").any { key.contains(it) } -> th(if (dark) "#4A4E5E" else "#F2E8C4")
+            listOf("industr", "commercial", "retail", "airport", "aerodrome", "military").any { key.contains(it) } -> th(if (dark) nt("#33385A", "#36425A") else "#ECEAEF")
+            listOf("water", "river", "lake", "sea").any { key.contains(it) } -> water
+            else -> land
+        }
+        // one of TomTom's area colours as the matching colour here, by its hue: greys the ground, greens park or (darker ones)
+        // wood green, blues water, sands and browns school sand, pinks and reds hospital pink, purples the industrial grey
+        val wood = th(own["green"] ?: if (dark) fn("#28504F", "#2B3D33", "#36483F") else "#A3D28F")
+        val sand = th(if (dark) nt("#4A4566", "#4A4E63") else "#EEE2CB")
+        val pink = th(if (dark) nt("#4E4268", "#52455E") else "#F5DADA")
+        val indus = th(if (dark) nt("#33385A", "#36425A") else "#ECEAEF")
+        fun lulcByColour(c: FloatArray): String {
+            val (h, sat, l) = Triple(c[0], c[1], c[2])
+            return when {
+                sat < 0.12f -> land
+                // (TomTom's night greens are a dark teal: green, not water; its water has its own layers)
+                h in 65f..200f && sat >= 0.15f -> if (l < (if (dark) 0.2f else 0.7f)) wood else park
+                // (at night TomTom's near-black areas are ground)
+                dark && l < 0.18f -> land
+                h in 200f..250f && sat > 0.3f -> water
+                h in 170f..260f -> land
+                h in 20f..65f -> sand
+                h >= 330f || h < 20f -> pink
+                else -> indus
+            }
+        }
         val rail = th(if (dark) nt("#454C70", "#48566D") else "#D2D0CB")
         val text = th(if (dark) nt("#C9CEE8", "#CBD5E6") else "#5F6368")
-        val halo = th(if (dark) nt("#2D3358", "#303D55") else "#FFFFFF")
+        val halo = th(if (dark) nt("#2D3358", fn("#303D55", "#212831", "#262E44")) else "#FFFFFF")
         val roadText = th(if (dark) nt("#D3D8F0", "#D5DFEE") else "#3E4459")
         val roadHalo = th(if (dark) nt("#252A48", "#283245") else "#F4F6FB")
         val parkWords = listOf("park", "green", "forest", "wood", "grass", "vegetation", "nature", "garden", "golf", "cemetery", "recreation", "pitch", "meadow", "scrub", "farm")
@@ -3366,12 +3561,15 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val hwyWords = listOf("motorway", "trunk", "highway", "freeway", "expressway")
         val greenKinds = "[\"grass\",\"wood\",\"forest\",\"park\",\"garden\",\"meadow\",\"scrub\",\"heath\",\"farmland\",\"farm\",\"orchard\",\"vineyard\",\"recreation_ground\",\"recreation\",\"pitch\",\"golf_course\",\"golf\",\"cemetery\",\"nature_reserve\",\"village_green\",\"allotments\",\"common\",\"grassland\",\"tree\",\"trees\",\"wetland\",\"playground\",\"sports_centre\",\"green\"]"
         val greenByClass = Expression.fromRaw("[\"match\",[\"downcase\",[\"to-string\",[\"coalesce\",[\"get\",\"class\"],[\"get\",\"subclass\"],[\"get\",\"kind\"],[\"get\",\"type\"],\"\"]]],$greenKinds,\"$park\",\"$land\"]")
-        val cols = (if (dark) (if (slate) listOf("#404F6C", "#495A7A", "#56688A", "#64779B") else listOf("#3C4370", "#454C7E", "#51598F", "#5F68A0")) else listOf("#F1EFEB", "#E9E7E3", "#E0DED9", "#D6D4CF")).map { th(it) }
+        val cols = (if (dusk) listOf("#45465A", "#4A4B5F", "#504F64", "#57566A")
+            else if (freshNight) listOf("#303544", "#353A4A", "#3B4051", "#424759") else if (freshDay) listOf("#EFE7DC", "#EAE1D4", "#E4DACC", "#DDD2C3")
+            else if (dark) (if (slate) listOf("#404F6C", "#495A7A", "#56688A", "#64779B") else listOf("#3C4370", "#454C7E", "#51598F", "#5F68A0")) else listOf("#F1EFEB", "#E9E7E3", "#E0DED9", "#D6D4CF")).map { th(it) }
         val extColour = Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"case\",[\"has\",\"render_height\"],[\"to-number\",[\"get\",\"render_height\"]],[\"has\",\"height\"],[\"to-number\",[\"get\",\"height\"]],10],0,\"${cols[0]}\",20,\"${cols[1]}\",60,\"${cols[2]}\",150,\"${cols[3]}\"]")
         fun set(id: String, prop: String, v: Value) { try { st.setStyleLayerProperty(id, prop, v) } catch (e: Throwable) { } }
         fun set(id: String, prop: String, hex: String) = set(id, prop, Value.valueOf(hex))
         var has3d = false
         var buildingSrc: String? = null
+        var buildingLayer = "building"
         var firstSymbol: String? = null
         for (info in st.styleLayers) {
             val id = info.id
@@ -3385,10 +3583,28 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 "background" -> set(id, "background-color", land)
                 "fill" -> when {
                     key.contains("water") -> set(id, "fill-color", water)
+                    // TomTom's ground areas ("LULC - Woodland", "LULC - Parking & Driving"...): each kind its own colour, as on
+                    // Mapbox's map (parks green, woods a deeper green, schools sand, hospitals pink); car parks are not parks
+                    // (the single-kind ones by name; the shared ones, "LULC - Landuse", "LULC - Landcover"..., hold parks, woods,
+                    // schools and more, each coloured by TomTom: each of TomTom's colours is moved to the matching one here)
+                    tt && key.contains("lulc") && listOf("parking", "driving", "sport").any { key.contains(it) } -> set(id, "fill-color", lulcColour(key))
+                    // (the towns' ground: at night TomTom's is nearly black, which showed between every house)
+                    tt && key.contains("lulc") && key.contains("built") -> set(id, "fill-color", land)
+                    // (by day TomTom's own area colours are kept, as they look right; at night each is moved to the matching one)
+                    tt && key.contains("lulc") && !dark -> Unit
+                    tt && key.contains("lulc") -> {
+                        val orig = ttFillOrig[id] ?: try { st.getStyleLayerProperty(id, "fill-color").value.toJson() } catch (e: Throwable) { null }?.also { ttFillOrig[id] = it }
+                        val v = orig?.let { o -> try { Value.fromJson(recolourJson(o) { c -> lulcByColour(c) }).value } catch (e: Throwable) { null } }
+                        if (v != null) set(id, "fill-color", v) else set(id, "fill-color", lulcColour(key))
+                    }
                     parkWords.any { key.contains(it) } -> set(id, "fill-color", park)
                     key.contains("building") -> {
                         set(id, "fill-color", bld)
-                        if (srcLayer == "building") buildingSrc = try { st.getStyleLayerProperty(id, "source").value.contents as? String } catch (e: Throwable) { null }
+                        // (the map's flat buildings, whatever its data calls them: the 3D ones below are made from the same shapes)
+                        if (buildingSrc == null && srcLayer.lowercase().contains("building")) {
+                            buildingSrc = try { st.getStyleLayerProperty(id, "source").value.contents as? String } catch (e: Throwable) { null }
+                            buildingLayer = srcLayer
+                        }
                     }
                     // generic land-cover / land-use layers hold grass, woods and parks together with plain ground: tint by each shape's class
                     listOf("landcover", "land cover", "landuse", "land use", "vegetation", "natural", "leisure", "green").any { key.contains(it) } -> set(id, "fill-color", greenByClass)
@@ -3406,6 +3622,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                     when {
                         key.contains("water") || key.contains("river") || key.contains("stream") || key.contains("canal") -> set(id, "line-color", water)
                         key.contains("rail") || key.contains("subway") || key.contains("transit") -> set(id, "line-color", rail)
+                        fresh && !hwy && mainWords.any { key.contains(it) } -> set(id, "line-color", if (casing) mainCase else mainFill)
                         roadWords.any { key.contains(it) } -> set(id, "line-color", if (casing) (if (hwy) hwyCase else roadCase) else (if (hwy) hwyFill else roadFill))
                     }
                 }
@@ -3421,7 +3638,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         // 3D buildings, as the original added to Mapbox's map (when 3D buildings are on), under the labels
         val src = buildingSrc ?: (if (st.styleSourceExists("composite")) "composite" else null)
         if (!has3d && src != null && buildings3d && !st.styleLayerExists("dl-building-3d")) {
-            val l = FillExtrusionLayer("dl-building-3d", src).sourceLayer("building").minZoom(15.0)
+            val l = FillExtrusionLayer("dl-building-3d", src).sourceLayer(buildingLayer).minZoom(15.0)
                 .filter(Expression.fromRaw("[\"all\",[\"!=\",[\"get\",\"extrude\"],\"false\"],[\"!=\",[\"get\",\"underground\"],\"true\"]]"))
                 .fillExtrusionColor(extColour)
                 .fillExtrusionHeight(Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"zoom\"],15,0,15.6,[\"to-number\",[\"get\",\"height\"],8]]"))
@@ -3429,6 +3646,181 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 .fillExtrusionOpacity(if (dark) 0.9 else 0.95).fillExtrusionVerticalGradient(true)
             addL(st, l, firstSymbol)
         }
+    }
+
+    /** TomTom's own area colours as it loaded them (so painting them again starts from TomTom's, not from ours). */
+    private val ttFillOrig = HashMap<String, String>()
+
+    /**
+     * Every colour in a style value's JSON ("#8BC34A", "rgba(...)", "hsl(...)") replaced by [map]'s colour for it (given as
+     * hue 0-360, saturation and lightness 0-1), its see-through part kept.
+     */
+    private fun recolourJson(json0: String, map: (FloatArray) -> String): String {
+        // (colours can also be written as expressions, ["rgba", 24, 24, 32, 1] or ["hsl", 230, 15, 10]: made into strings first)
+        val json = Regex("\\[\\s*\"(rgba?|hsla?)\"\\s*,\\s*([-0-9.eE]+)\\s*,\\s*([-0-9.eE]+)\\s*,\\s*([-0-9.eE]+)\\s*(?:,\\s*([-0-9.eE]+)\\s*)?\\]").replace(json0) { m ->
+            val f = m.groupValues[1]; val a = m.groupValues[5].ifEmpty { "1" }
+            if (f.startsWith("hsl")) "\"hsla(${m.groupValues[2]},${m.groupValues[3]}%,${m.groupValues[4]}%,$a)\""
+            else "\"rgba(${m.groupValues[2]},${m.groupValues[3]},${m.groupValues[4]},$a)\""
+        }
+        return Regex("\"(#[0-9a-fA-F]{3,8}|rgba?\\([^)]*\\)|hsla?\\([^)]*\\))\"").replace(json) { m ->
+            val hsl = parseCssColour(m.groupValues[1]) ?: return@replace m.value
+            val out = android.graphics.Color.parseColor(map(hsl))
+            if (hsl[3] >= 0.999f) "\"" + String.format("#%06X", out and 0xFFFFFF) + "\""
+            else "\"rgba(${android.graphics.Color.red(out)},${android.graphics.Color.green(out)},${android.graphics.Color.blue(out)},${String.format(java.util.Locale.US, "%.3f", hsl[3])})\""
+        }
+    }
+
+    /** A CSS colour as hue (0-360), saturation, lightness (0-1) and alpha, or null if it can't be read. */
+    private fun parseCssColour(c: String): FloatArray? = try {
+        val t = c.trim().lowercase()
+        if (t.startsWith("#")) {
+            var hx = t.substring(1)
+            if (hx.length == 3 || hx.length == 4) hx = hx.map { "$it$it" }.joinToString("")
+            val r = hx.substring(0, 2).toInt(16); val g = hx.substring(2, 4).toInt(16); val b = hx.substring(4, 6).toInt(16)
+            val a = if (hx.length >= 8) hx.substring(6, 8).toInt(16) / 255f else 1f
+            rgbToHsl(r, g, b, a)
+        } else {
+            val parts = t.substringAfter('(').substringBefore(')').split(',', ' ', '/').map { it.trim() }.filter { it.isNotEmpty() }
+            fun num(x: String) = x.removeSuffix("%").removeSuffix("deg").toFloat()
+            val a = parts.getOrNull(3)?.let { if (it.endsWith("%")) num(it) / 100f else num(it) } ?: 1f
+            if (t.startsWith("hsl")) floatArrayOf(((num(parts[0]) % 360f) + 360f) % 360f, num(parts[1]) / 100f, num(parts[2]) / 100f, a)
+            else rgbToHsl(num(parts[0]).toInt(), num(parts[1]).toInt(), num(parts[2]).toInt(), a)
+        }
+    } catch (e: Throwable) { null }
+
+    private fun rgbToHsl(r: Int, g: Int, b: Int, a: Float): FloatArray {
+        val rf = r / 255f; val gf = g / 255f; val bf = b / 255f
+        val mx = maxOf(rf, gf, bf); val mn = minOf(rf, gf, bf); val l = (mx + mn) / 2f
+        if (mx == mn) return floatArrayOf(0f, 0f, l, a)
+        val d = mx - mn
+        val s = if (l > 0.5f) d / (2f - mx - mn) else d / (mx + mn)
+        val h = when (mx) { rf -> ((gf - bf) / d + (if (gf < bf) 6f else 0f)); gf -> ((bf - rf) / d + 2f); else -> ((rf - gf) / d + 4f) } * 60f
+        return floatArrayOf(h, s, l, a)
+    }
+
+    /** For the problem report: TomTom's map's own layers (see [tomTomLook]). */
+    @Volatile var tomTomLayers = ""
+        private set
+
+    /** TomTom's map is showing (TomTom's style, from its Orbis map assets), not Mapbox's or OpenStreetMap's. */
+    private fun isTomTomMap() = wantedStyle?.contains("/assets/styles/") == true
+    /** The app's own OpenStreetMap map ([OsmStyle]). */
+    private fun isOsmMap() = wantedStyle?.contains("\"Horizon OSM ") == true
+    /** TomTom's or the OpenStreetMap map: the classic maps that get the app's own soft light, shading and touches. */
+    private fun ownLookMap() = isTomTomMap() || isOsmMap()
+    /** The OpenStreetMap map in its own Horizon colours (no other theme or Custom colours to paint over them). */
+    private fun osmOwnColours() = isOsmMap() && colours == "horizon" && !customOn
+
+    /**
+     * TomTom's map, whatever its colours: buildings softly shaded where their walls meet the ground, far buildings fading out
+     * instead of turning into thin slivers at a steep tilt, no dark building outlines, and the place icons (schools,
+     * parks, car parks...) shown as on Mapbox's map. On the full map, a warm glow round buildings at night. Changes no colours.
+     */
+    private fun tomTomLook(st: Style) {
+        if (!ownLookMap() || satellite) return
+        val full = !lite
+        val glow = full && nightStyle
+        fun set(id: String, prop: String, v: Value) { try { st.setStyleLayerProperty(id, prop, v) } catch (e: Throwable) { } }
+        fun soften(id: String) {
+            set(id, "fill-extrusion-opacity", Value.valueOf(1.0))
+            set(id, "fill-extrusion-vertical-gradient", Value.valueOf(true))
+            // a soft shade at the foot of each wall (the ground part only on the full map by day: it adds a little drawing, and
+            // on the dark night map it left a black ring round every building)
+            set(id, "fill-extrusion-ambient-occlusion-intensity", Value.valueOf(if (nightStyle) 0.15 else 0.3))
+            set(id, "fill-extrusion-ambient-occlusion-wall-radius", Value.valueOf(3.0))
+            set(id, "fill-extrusion-ambient-occlusion-ground-radius", Value.valueOf(if (full && !nightStyle) 3.0 else 0.0))
+            // far buildings fade out before the map stops drawing them (and the head unit has less to draw)
+            set(id, "fill-extrusion-cutoff-fade-range", Value.valueOf(0.4))
+            // at night a faint warm street-light glow low on the walls
+            set(id, "fill-extrusion-flood-light-color", Value.valueOf("#FFC874"))
+            set(id, "fill-extrusion-flood-light-intensity", Value.valueOf(if (glow) 0.15 else 0.0))
+            set(id, "fill-extrusion-flood-light-wall-radius", Value.valueOf(if (glow) 2.0 else 0.0))
+            // (none on the ground: a ring of it round every house looked like orange outlines)
+            set(id, "fill-extrusion-flood-light-ground-radius", Value.valueOf(0.0))
+        }
+        val pois = ArrayList<String>()
+        try {
+            for (info in st.styleLayers) {
+                val id = info.id
+                if (id.startsWith("dl-")) continue
+                val srcLayer = try { st.getStyleLayerProperty(id, "source-layer").value.contents as? String ?: "" } catch (e: Throwable) { "" }
+                val key = (id + " " + srcLayer).lowercase()
+                when (info.type) {
+                    // (TomTom's plain street map ships its 3D buildings hidden: they're shown here, with 3D buildings on)
+                    "fill-extrusion" -> { soften(id); set(id, "visibility", Value.valueOf(if (buildings3d) "visible" else "none")) }
+                    // the thin dark lines round buildings, which looked like harsh dark edges
+                    "line" -> if (key.contains("building")) set(id, "visibility", Value.valueOf("none"))
+                    // place icons and names (schools, parks, car parks...), which TomTom's driving map may leave out, as on Mapbox's map
+                    "symbol" -> if (key.contains("poi")) {
+                        pois += id
+                        // (resting while you drive, as on Mapbox's map)
+                        set(id, "visibility", Value.valueOf(if (poiMoving) "none" else "visible"))
+                        // (the driving map only shows places close in: from zoom 15, as on Mapbox's map)
+                        val mz = try { (st.getStyleLayerProperty(id, "minzoom").value.contents as? Number)?.toDouble() } catch (e: Throwable) { null }
+                        if (isTomTomMap() && !key.contains("micro") && mz != null && mz > 15.0) set(id, "minzoom", Value.valueOf(15.0))
+                    }
+                }
+            }
+            if (st.styleLayerExists("dl-building-3d")) soften("dl-building-3d")
+            ttPoiLayers = pois
+        } catch (e: Throwable) { android.util.Log.w("MapBinding", "TomTom look", e) }
+        // for the problem report: TomTom's own layers for buildings, places, parks and roads, so their names don't have to be guessed
+        if (isTomTomMap()) try {
+            val sb = StringBuilder("TomTom map layers (${st.styleLayers.size}): ")
+            for (info in st.styleLayers) {
+                if (info.id.startsWith("dl-") && info.id != "dl-building-3d") continue
+                val sl = try { st.getStyleLayerProperty(info.id, "source-layer").value.contents as? String ?: "" } catch (e: Throwable) { "" }
+                val k = (info.id + " " + sl).lowercase()
+                if (sl == "roads" || sl == "roads_points") continue
+                if (listOf("lulc", "land", "build", "poi", "place", "park", "green", "wood", "water", "label").none { k.contains(it) } && info.type != "fill-extrusion" && info.type != "symbol") continue
+                val vis = try { st.getStyleLayerProperty(info.id, "visibility").value.contents as? String ?: "" } catch (e: Throwable) { "" }
+                val mz = try { (st.getStyleLayerProperty(info.id, "minzoom").value.contents as? Number)?.toDouble() } catch (e: Throwable) { null }
+                val fc = if (info.type == "fill" && k.contains("lulc")) try { ttFillOrig[info.id] ?: st.getStyleLayerProperty(info.id, "fill-color").value.toJson() } catch (e: Throwable) { null } else null
+                sb.append(info.id).append('/').append(info.type).append('/').append(sl).append(if (vis == "none") "/hidden" else "")
+                    .append(if (fc != null) " [" + fc.take(160) + "]" else "")
+                    .append(if (mz != null && mz > 0.0) "/z${mz.toInt()}" else "").append("; ")
+                if (sb.length > 5000) { sb.append("…"); break }
+            }
+            tomTomLayers = sb.toString()
+        } catch (e: Throwable) { }
+    }
+
+    /**
+     * TomTom's map's light: soft and nearly even, with a gentle sun (where it really is with "Sun in its real place"), so walls are
+     * only lightly shaded. Flat things (the ground, roads, names, the route) come out at their own colours. Sun shadows on the full
+     * map when shadows are on (Settings).
+     */
+    private fun tomTomLights(): String {
+        val o = lightOpts
+        // Moonlight at night: a pale blue light from the moon (where the real one is when it's up with "Sun in its real place",
+        // otherwise low in the south-west), lighting one side of each building and casting long soft shadows. Flat ground keeps
+        // about its own brightness, so the night colours stay as they are.
+        if (nightStyle && o.moon) {
+            var maz = 215.0; var mpolar = 68.0; var str = o.moonStr / 100.0
+            if (o.sunReal) try {
+                val c = mbMap.cameraState.center
+                val (a, alt, lit) = Sun.moon(c.latitude(), c.longitude(), System.currentTimeMillis())
+                if (alt > 2.0) { maz = a; mpolar = (90.0 - alt).coerceIn(30.0, 75.0); str *= 0.6 + 0.4 * lit }
+            } catch (e: Throwable) { }
+            // (strong: these maps' night colours are dark, so a gentle light hardly changed them. At full strength the walls facing
+            // the moon come out about two and a half times as bright as those facing away, and the shadows are dark)
+            val mdir = (1.0 * str).coerceIn(0.0, 1.6)
+            val mamb = (1.0 - mdir * Math.cos(Math.toRadians(mpolar))).coerceIn(0.4, 1.0)
+            val msh = !lite && o.shadows && mdir > 0.0
+            return lightJson("#E4E9FF", mamb, "#A8C0FF", mdir, maz, mpolar, msh, if (msh) 0.85 else 0.0)
+        }
+        var az = 210.0; var polar = 40.0; var sunUp = !nightStyle
+        if (o.sunReal && sunUp) try {
+            val c = mbMap.cameraState.center
+            val (a, el) = Sun.position(c.latitude(), c.longitude(), System.currentTimeMillis())
+            az = a; polar = (90.0 - el).coerceIn(30.0, 70.0)
+            if (el < 2.0) sunUp = false
+        } catch (e: Throwable) { }
+        val dir = 0.3
+        // ambient + the sun on flat ground comes to about 1, so the map's own colours stay as they are
+        val amb = (1.0 - dir * Math.cos(Math.toRadians(polar))).coerceIn(0.7, 0.92)
+        val shadows = !lite && o.shadows && sunUp
+        return lightJson("#FFFFFF", amb, "#FFFFFF", dir, az, polar, shadows, if (shadows) 0.35 else 0.0)
     }
 
     // ---- trees: Standard draws its own 3D trees ----
@@ -3499,6 +3891,17 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     /** The beacon pair's width (both poles), in the app's units: the globes about 9 units across, the poles about 45 apart. */
     private val SIGN_BEACON = 56.0
     private val SIGN_FAV = 36.0
+    /** The petrol, charger and car park icons' width, in the app's units. */
+    private val SIGN_POI = 38.0
+    /**
+     * How much bigger than real life the 3D beacons are drawn (the model is a 2 m pole), so they can be seen from driving zoom: at
+     * 1.6 times they were specks on a phone (#605). Bigger as you zoom out, so they stay about the same size on screen, and not
+     * growing past 2.6 times close in, where they'd tower over the houses.
+     */
+    private fun beaconScale(): Expression {
+        fun s(v: Double) = "[\"literal\",[$v,$v,$v]]"
+        return Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"zoom\"],14,${s(9.0)},16,${s(6.5)},17,${s(5.0)},18,${s(3.5)},19,${s(2.6)}]")
+    }
     /** Each sign layer and how its size is worked out, so they can all be resized when the screen's scale changes. */
     private val signLayers = LinkedHashMap<String, () -> Expression>()
     private fun sized(layerId: String, f: () -> Expression): Expression { signLayers[layerId] = f; return f() }
@@ -3650,7 +4053,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private fun sevColor(im: Boolean = false, day: Boolean = false): Expression {
         fun rgba(hex: String): String { val c = android.graphics.Color.parseColor(hex)
             return "\"rgba(${android.graphics.Color.red(c)},${android.graphics.Color.green(c)},${android.graphics.Color.blue(c)},${String.format(java.util.Locale.US, "%.3f", android.graphics.Color.alpha(c) / 255.0)})\"" }
-        val base = rgba(customRouteCol() ?: if (day) "#2A7BE4" else if (im) "#2FC4F5" else "#4CC9FF")
+        // (by day on TomTom's map in the Horizon colours a deeper blue, with a white edge, as in TomTom's own examples)
+        val base = rgba(customRouteCol() ?: if (day) (if (ownLookMap() && hzFamily()) "#1E6FE0" else "#2A7BE4") else if (im) "#2FC4F5" else "#4CC9FF")
         return Expression.fromRaw("[\"interpolate\",[\"linear\"],[\"to-number\",[\"get\",\"sev\"],0],0,$base,1,${rgba(if (im) "#F9AB00" else "#FFB020")},2,${rgba(if (im) "#D93025" else "#FF4D4D")}]")
     }
 
@@ -4220,7 +4624,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     // ---- data from the engine ----
     fun setRoute(mainPts: List<LL>, altPts: List<List<LL>>, sev: IntArray? = null) {
         main = mainPts; alts = altPts; mainSev = sev; mainOff = 0; pushRoute(); pushSignals()
-        if (mainPts.isEmpty()) { setAvgZones(emptyList(), emptyList()); setTunnels(emptyList()); setCrossings(emptyList()); setSpeedBumps(emptyList()); setStopSigns(emptyList()) }
+        if (mainPts.isEmpty()) { setAvgZones(emptyList(), emptyList()); setTunnels(emptyList()); setCrossings(emptyList()); setSpeedBumps(emptyList()); setStopSigns(emptyList()); setGiveWaySigns(emptyList()); setBoxJunctions(emptyList()) }
         if (mainPts.size >= 2) loadSignalsAlong(mainPts) else { sigRoute = null; signalToken++; signalBusy = false; signalStage = "no route" }
         val on = mainPts.isNotEmpty()
         if (on != routing) { routing = on; applyTraffic(); applyNearLook() }

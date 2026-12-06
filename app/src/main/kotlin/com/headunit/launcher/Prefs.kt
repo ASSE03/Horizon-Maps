@@ -403,6 +403,8 @@ internal object PreferenceKeys {
     const val CAR_PHONE_BATTERY = "carphonebattery"
     /** Moonlight at night: a low blue light with long shadows in place of Mapbox's flat night light. */
     const val MOONLIT = "moonlit"
+    /** Night looks like dusk: the map keeps the evening light at night instead of going fully dark (off to start with). */
+    const val NIGHT_AS_DUSK = "nightasdusk"
     /** Light and weather (Settings > Map look): night brightness and moon strength in percent (100 as Mapbox / as first made). */
     const val NIGHT_BRIGHT = "nightbright"
     /** How bright the day map is (%), as Night brightness is for the night one: the map options panel's slider sets whichever is showing. */
@@ -431,6 +433,8 @@ internal object PreferenceKeys {
     const val NEXT_LIMIT = "nextlimit"
     /** Tall 3D flags at the destination and your stops. */
     const val FLAGS_3D = "flags3d"
+    /** Belisha beacons as 3D models (on) or the flat pictures (off) (#605). */
+    const val BEACONS_3D = "beacons3d"
     /** Soft shading on hillsides. */
     const val HILLSHADE = "hillshade"
     /** Where the speed limit and speedometer sit, on the side away from the cards: "bottom" (as it always was), "middle" or "top". */

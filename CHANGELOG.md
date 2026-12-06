@@ -4,10 +4,47 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+### Improved
+- Belisha beacons: the 3D beacons are about three times as big at driving zoom and grow as you zoom out, so they're easy to see, and a new switch, Settings > On your route > 3D Belisha beacons, brings back the flat pictures if you prefer them (thanks to karthikeyansr-lgtm, #605)
+- Moonlight on the TomTom and OpenStreetMap maps: Moonlight at night and Moon strength (Settings > Light & 3D) now work there too. A pale blue light from the moon lights one side of each building and casts long soft shadows, with the night colours kept as they are
+
+### Fixed
+- Moonlight at night: with "Sun in its real place" on, Moonlight did nothing while the real moon was down (most evenings around a new moon). Now there's always a moon with Moonlight on: from where the real one is when it's up, otherwise a low moon in the south-west
+
+## 1.0.1171 — 6 Dec 2026
+
+### New
+- Box junctions: yellow box junctions on your route now show on the map as a small yellow criss-cross badge when you're zoomed in, like the STOP and Give Way signs. They come from OpenStreetMap, so only mapped ones show, and only when online. Switched with Settings > On your route > Stop signs (thanks to karthikeyansr-lgtm, #603)
+- Night looks like dusk: a new switch in Settings > Day and night keeps the map in the softer evening light at night instead of going fully dark, on both the Mapbox and TomTom maps. Off to start with.
+
+### Improved
+- Belisha beacons: now real 3D models, a black and white pole with an amber globe on each kerb of a zebra crossing, like the map's own lamp posts, instead of flat pictures (the flat ones come back if the map can't load the model).
+- TomTom map: a softer, cleaner look closer to TomTom's own maps. Soft, even light with buildings gently shaded at their base, no dark building outlines, far buildings fading out sooner instead of turning into jagged slivers when tilted, and place icons (schools, parks, car parks) shown as on the Mapbox map. Different areas now have their own colours, as on the Mapbox map: parks green, woods a deeper green, schools sand, hospitals pink and car parks grey, instead of everything the same grey. With the Horizon colours, the colours follow the Mapbox map's: a light ground, warm beige buildings, blue-grey roads with darker main roads and soft yellow motorways, clear green parks and fresher water; at night a deep navy ground, slate buildings and lighter roads, with a faint warm glow low on the buildings on Full detail, and the route a deeper blue with a white edge by day. Other colour themes and Custom colours keep their colours but get the new light and shading. On Full map detail, buildings also cast shadows from the sun; the Shadows and Sun in its real place switches (Settings > Light & 3D) now show with the TomTom map too, so shadows can be turned off on a slow head unit. The Mapbox map is unchanged.
+- TomTom map, as on the Mapbox map: on Full detail the route now shows faintly through 3D buildings that stand in front of it (with Route ribbon on), and shop and place icons rest while you're driving and come back when you stop, so there's less for the head unit to draw on the move.
+- OpenStreetMap map: now looks like the TomTom and Mapbox maps. The same colours (warm beige buildings, blue-grey roads with darker main roads and soft yellow motorways, greener parks and darker woods, sand schools and pink hospitals; a navy ground and slate buildings at night), the same soft light and shading on buildings, with shadows and a faint night glow on Full detail, the route showing faintly through buildings, and shop and place icons resting while you drive. The Shadows and Sun in its real place switches (Settings > Light & 3D) now show with it too. Other colour themes and Custom colours keep their colours.
+- Search as a button now works on Android Auto too (Settings > Places & trips): with no route, a small round search button in the corner instead of the search bar and the buttons under it, and it stays when the other buttons fold away (thanks to usamac, #586)
+- Offline map downloads carry on while the app is in the background or the screen is off, with the progress in a notification, so a big map no longer stops when you leave the page (thanks to Eckengucker88, #599)
+- Driver's display turn card: it now has the same colour as the main screen's turn card (Settings > Map look > Turn card colour, or the road signs' colours), and its arrow is the same notched arrow picture as the main card's, on the card's colour, not a plain text arrow on a darker square (thanks to zoidbergdk, #602)
+- Driver's display: at a roundabout the turn card now says which exit to take ("Take exit 2"), not just the arrow (thanks to joel941703-hash, #587)
+- Android Auto turn card: the "Then" arrow is bigger, so it's easy to see on a small head unit, and follows the Android Auto Turn arrow size setting (thanks to fahadfadi, #589)
+- Turn card: a road that has only a number (E6, Rv 22, 169) now shows it in a rectangle, as road numbers look on the map (thanks to desko1973, #598)
+- Speed limit with no route: the roads round you are looked up over a wider area, so a slow server is less likely to leave the next stretch unknown and the sign changing late (thanks to bigmini-89, #600)
+- Walking and cycling routes: planned on your phone from the downloaded map when you have one, so they work with no signal and no longer wait on an online service (Plus, or when no keys are set up); the online services are still the backup.
+
+### Fixed
+- School warning: a Give Way sign next to the route could set off a "School ahead" warning during school times. Only real schools warn now
+- Traffic lights outside the downloaded map: a stretch of route that ran past the edge of the downloaded area was taken from the downloaded files only, so the lights stopped at its edge. Such a stretch is now searched online, with the downloaded lights added (thanks to zoidbergdk, #601)
+- Lane guidance on a wide screen with the lane close-up picture: the turn card no longer shows its own lane strip as well, so there is one lane picture instead of two one after the other (thanks to desko1973, #597)
+- OpenStreetMap map at dusk and dawn: the screen went dark with the evening light but the map stayed in its day colours. It now has its own evening look, as the TomTom map does, then night (and Night looks like dusk works with it).
+- TomTom map at dusk and dawn: the screen went dark with the evening light but the TomTom map stayed in its day colours. It now switches to its own evening look, a lighter, slightly violet version of the night colours, then to night.
+- Roundabout exit arrow: on the turn card it now points the way the route line leaves the roundabout, not the way the exit road happens to point at the junction, so it matches the route shown on the map (Mapbox routes; thanks to fahadfadi, #589).
+- Turn card: the small arrow for the turn after the next now follows the Turn arrow size setting and is a little bigger by default, on the phone, head unit and Android Auto (thanks to fahadfadi, #589).
+- Petrol, charger and car park icons on a head unit: they came out far bigger than on a phone; they now follow the screen's size setting like the other signs on the map.
+- Belisha beacons: crossings close together (both sides of a junction or a dual carriageway) no longer pile up five or six poles; one pair is shown for the group.
+
 ## 1.0.1154 — 4 Dec 2026
 
 ### Improved
-- Walking and cycling routes: planned on your phone from the downloaded map when you have one, so they work with no signal and no longer wait on an online service (Plus, or when no keys are set up); the online services are still the backup.
 - A place's card and choosing a route, tidied up: the place's card says what and where the place is, how far and when you'd arrive, with Go as the big button and Save, Share and Start here as small buttons, and the map moves so you and the place both show above it. Choosing a route is one solid panel: the routes as rows (two the same are shown once), Leave and Stop as two small buttons that open their choices, and a ⋯ button with Favourite, Set as home or work, Save route, Send to car, Fly over route and Demo, each with its name. The countdown waits while one of these is open
 - Places nearby on the map: tapping Fuel, Food, Coffee, Parking or Toilets now zooms the map out to show you and the places found as numbered pins, with the list numbered to match. Tap a row to see its pin (tap again to go), or tap a pin to find its row. On an upright phone the list is in the bottom panel; on a route the pins show but the map keeps following you. Closing the list puts the map back on you
 - Petrol stations, chargers and car parks: shown on the map as clear round icons that stay on while you drive (the map's other place labels still rest while moving), on the phone, head unit and Android Auto, and from a little further out than the map's own labels, at about twice the size so they're easy to see. Choose which in Settings > On the map > Places on the map; car parks are off to start with (thanks to desko1973, #577)

@@ -339,6 +339,7 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
             "Auto bascule au lever et au coucher du soleil, avec la lumière de l’aube et du crépuscule entre les deux. Mode sombre du téléphone suit le réglage clair / sombre de votre téléphone. Mes horaires bascule aux heures que vous choisissez" + " " + "Crépuscule garde la carte dans la lumière du soir en permanence.") { prefs.put(PreferenceKeys.THEME, it) }
         else SChoice("Jour et nuit", listOf("auto" to "Auto", "lights" to "Phares", "sun" to "Heures du soleil", "times" to "Mes horaires", "day" to "Jour", "night" to "Nuit", "dusk" to "Crépuscule"), prefs.s(PreferenceKeys.THEME, "auto"),
             "Auto suit le mode nuit de l'autoradio dès qu'il y passe, et le lever et coucher du soleil en attendant. Phares suit le mode nuit de l'autoradio quand il change avec vos feux (activez son option phares ou éclairage), avec les heures du soleil en attendant. Heures du soleil change au lever et au coucher du soleil. Mes horaires change aux heures que vous choisissez" + " " + "Crépuscule garde la carte dans la lumière du soir en permanence.") { prefs.put(PreferenceKeys.THEME, it) }
+        SToggle(prefs, "La nuit comme au crépuscule", PreferenceKeys.NIGHT_AS_DUSK, false, "La nuit, la carte garde la lumière douce du soir au lieu de devenir toute sombre")
         // Headlights: whether this head unit has been seen switching with the lights yet (until then sun times stand in), and what the
         // lights signal says right now, so it's easy to check it works (lights on: it should say on within a couple of seconds)
         if (prefs.s(PreferenceKeys.THEME, "auto") == "lights") {
@@ -418,8 +419,11 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
 
 @Composable
 private fun LightSection(prefs: Prefs) {
-    if (prefs.mapSource() == "mapbox") SGroup("Lumière") {
-        SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit (pour chaque thème ; aussi dans Lumière et 3D ; gardée aussitôt)", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 80, scale = 80)
+    // (on the TomTom and OpenStreetMap maps the shadows, the sun's place and Moonlight apply: they have the app's own soft light)
+    val src = prefs.mapSource()
+    SGroup("Lumière") {
+        if (src == "mapbox")
+            SPercent("Luminosité de nuit", "Luminosité de toute la carte de nuit (pour chaque thème ; aussi dans Lumière et 3D ; gardée aussitôt)", prefs, PreferenceKeys.NIGHT_BRIGHT, 30, 200, 80, scale = 80)
         SToggle(prefs, "Clair de lune la nuit", PreferenceKeys.MOONLIT, com.headunit.launcher.DeviceClass.strong(), "Comme au crépuscule, mais avec la lune : une lumière bleue rasante aux ombres longues et douces, à la place de l'éclairage de nuit plat de Mapbox. Le ciel nocturne et vos couleurs restent")
         if (prefs.b(PreferenceKeys.MOONLIT, com.headunit.launcher.DeviceClass.strong()))
             SPercent("Intensité de la lune", "Force avec laquelle la lune éclaire les murs et projette des ombres", prefs, PreferenceKeys.MOON_STR, 0, 200, 100)

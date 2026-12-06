@@ -266,6 +266,7 @@ object TomTomRest {
     fun styleUrl(key: String, dark: Boolean, traffic: Boolean): String {
         val d = if (dark) "dark" else "light"
         val k = URLEncoder.encode(key, "UTF-8")
+        // (the "-driving" map: TomTom's plain street map has no 3D buildings to show)
         return "$API/assets/styles/0.*/style.json?key=$k&apiVersion=1&map=basic_street-$d-driving" +
             (if (traffic) "&trafficFlow=flow_relative-$d" else "")
     }

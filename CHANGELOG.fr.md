@@ -5,6 +5,9 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Réglages › Jour et nuit : « La nuit comme au crépuscule » garde la lumière douce du soir la nuit.
+- Téléchargement des zones hors ligne en arrière-plan, avec la progression dans une notification.
+- Écran conducteur : les vraies flèches de direction et le numéro de sortie au rond-point.
 - Écran conducteur : le trafic sur les routes et sur l'itinéraire, les radars, et la limitation en petit en bas à gauche (rouge pâle quand vous la dépassez).
 - Choix de l'itinéraire redessiné : un seul panneau plein ; Départ, Étapes et « ⋯ » (favori, domicile, travail, enregistrer, envoyer à la voiture, survol) s'ouvrent sous leur bouton ; la démo du fork (départ au choix, vitesse ×1 à ×8) est dans « ⋯ ».
 - Lieux sur la carte : stations-service, bornes et parkings en icônes nettes qui restent en conduisant (Réglages › Sur la carte › Lieux sur la carte).
@@ -213,6 +216,11 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Cartes TomTom et OpenStreetMap : nouvelles couleurs de jour, de crépuscule et de nuit, bâtiments 3D sur TomTom, clair de lune et ombres comme sur Mapbox.
+- Carte de direction : la flèche « Puis » plus grande et réglée avec la taille de la flèche.
+- Flèche de rond-point : suit le tracé après la sortie.
+- Limitations : moins de recherches répétées en ligne.
+- Rapport de diagnostic : le suivi du guidage sur l'itinéraire.
 - Écran conducteur : flèche plus petite, panneau de limitation plus grand.
 - Guidage par voie : une image de la route en perspective avec les flèches peintes remplace la grande vue des voies.
 - Flèche plus petite par défaut (180 %). Flèche de rond-point alignée sur des sorties à 45°.

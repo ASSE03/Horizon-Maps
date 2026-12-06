@@ -267,9 +267,11 @@ object Overpass {
         return (Math.toDegrees(Math.atan2(dx, dy)) + 360.0) % 360.0
     }
 
-    /** Loads the roads around [p] once and keeps them, so the next few hundred metres of lookups need no network at all. */
+    /** Loads the roads around [p] once and keeps them, so the next few hundred metres of lookups need no network at all. (280 m round:
+     *  with no route, a slow server left the next stretch unknown and the limit changed late, GitHub #600; up to 260 roads, as many
+     *  more as the bigger area holds, so a busy town centre doesn't lose the road you're on) */
     private fun loadWays(centre: LL): List<Way> {
-        val els = run("[out:json][timeout:10];way(around:220,${centre.lat},${centre.lon})[\"highway\"];out tags geom 160;")
+        val els = run("[out:json][timeout:10];way(around:280,${centre.lat},${centre.lon})[\"highway\"];out tags geom 260;")
         val out = ArrayList<Way>()
         for (i in 0 until els.length()) {
             val e = els.getJSONObject(i)

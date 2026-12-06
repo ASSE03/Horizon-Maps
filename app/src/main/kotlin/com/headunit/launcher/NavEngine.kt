@@ -1401,9 +1401,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun downloadPack(url: String, id: String, extrasUrl: String = url, onDone: () -> Unit = {}) {
         if (packBusy || url.isBlank()) return
         packBusy = true; packStatus = "Démarrage…"; packDownloading = id
+        // a notification with the progress, and Android keeps the app going while it's in the background (GitHub #599)
+        PackDownloadService.start(ctx, packStatus)
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { OfflineRouter.download(ctx, url, id, extrasUrl) { packStatus = it } }
+                withContext(Dispatchers.IO) { OfflineRouter.download(ctx, url, id, extrasUrl) { packStatus = it; PackDownloadService.update(ctx, it) } }
                 onDone()
                 packStatus = "Pack prêt"
                 toast("Pack hors ligne prêt", 3000)
@@ -1411,6 +1413,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 packStatus = "Échec du téléchargement : ${e.message ?: e.javaClass.simpleName}. Touchez Télécharger pour reprendre."
             } finally {
                 packBusy = false; packDownloading = null; packRev++; restyle()
+                PackDownloadService.stop(ctx)
                 // (updating by itself: on to the next area, while that's still allowed; otherwise they're offered as before)
                 val next = autoPending.firstOrNull()
                 if (next != null) { autoPending = autoPending.drop(1); if (autoDataNow()) updateData(next) else { dataUpdates = dataUpdates + next + autoPending; autoPending = emptyList() } }
@@ -1616,7 +1619,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         map.daylightOutside = v
     }
 
-    private fun lightPreset(dark: Boolean): String {
+    /** The map's light for now ([lightPreset0]), with night shown as dusk when "Night looks like dusk" is on (Settings). */
+    private fun lightPreset(dark: Boolean): String = lightPreset0(dark).let { if (it == "night" && prefs.b(PreferenceKeys.NIGHT_AS_DUSK, false)) "dusk" else it }
+
+    private fun lightPreset0(dark: Boolean): String {
         try { updateDaylightOutside(dark) } catch (e: Throwable) { }
         // the car screen goes by its own choice (Always day / Always night on the car), not the phone's: with the phone set to Night,
         // picking Always day on the car still left the car's map dark, and the other way round
@@ -1661,7 +1667,15 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         map.setTraffic(prefs.b(PreferenceKeys.TRAFFIC, true) && !Plus.free)
         setLight(lightPreset(dark))
         // the light follows the sun (dawn, day, dusk, night) without waiting for the day / night switch
-        if (lightJob == null) lightJob = scope.launch { while (true) { delay(60_000L); try { setLight(lightPreset(lastDark)) } catch (e: Throwable) { } } }
+        if (lightJob == null) lightJob = scope.launch { while (true) { delay(60_000L); try {
+            val wasDim = mapLooksDark
+            setLight(lightPreset(lastDark))
+            // TomTom's map has no dusk light of its own: its night map comes and goes with the dusk and dawn light (below)
+            if (wasDim != mapLooksDark && prefs.mapSource() == "tomtom") applyStyle(lastDark)
+            // and the OpenStreetMap map's own dusk and night colours, as the light changes
+            else { val o = osmLook; if (o != null && o != osmLookNow(lastDark)) applyStyle(lastDark) }
+        } catch (e: Throwable) { } } }
+        osmLook = null
         if (!hasMapToken) {
             map.setToken("")
             val now = System.currentTimeMillis()
@@ -1695,7 +1709,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 if (hasKey && refusedKey != apiKey && ttMapRefusedKey != apiKey) {
                     // TomTom's map in the Horizon colours, as in Horizon Nav
                     map.recolourBase = true
-                    map.setStyleUrl(TomTomRest.styleUrl(apiKey, dark, prefs.b(PreferenceKeys.TRAFFIC, true)))
+                    // at dusk and dawn the screen goes dark with Mapbox's evening light, which TomTom's map doesn't have: its night
+                    // map then, so the map isn't left in day colours under dark cards
+                    val ttDark = dark || mapLooksDark
+                    map.nightStyle = ttDark
+                    map.setStyleUrl(TomTomRest.styleUrl(apiKey, ttDark, prefs.b(PreferenceKeys.TRAFFIC, true)))
                 } else {
                     // (a key that plans routes and searches can still be turned down for the map, which is a product of its own at TomTom,
                     // so the key looked fine in Settings while the map kept falling back: José Antonio Arriaga, by email)
@@ -1705,8 +1723,23 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     map.setStyleUrl(map.baseStyle())
                 }
             }
-            else -> map.setStyleUrl(OsmStyle.json(dark))
+            else -> {
+                // the OpenStreetMap map's night colours at dusk and dawn as well (the screen goes dark then), lighter at dusk
+                val look = osmLookNow(dark)
+                val d = look != "day"
+                map.nightStyle = d
+                osmLook = look
+                map.setStyleUrl(OsmStyle.json(d, look == "dusk"))
+            }
         }
+    }
+
+    /** The OpenStreetMap map's look being shown ("day", "dusk" or "night"), so the evening light can change it; null on other maps. */
+    private var osmLook: String? = null
+    private fun osmLookNow(dark: Boolean): String {
+        if (!dark && !mapLooksDark) return "day"
+        val p = lightPreset(dark)
+        return if (p == "dusk" || p == "dawn") "dusk" else "night"
     }
 
     // ---- location ----
@@ -2334,6 +2367,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             try { append(SessionWatch.report(ctx)) } catch (e: Exception) { }
             if (laneDiag.isNotBlank()) appendLine(laneDiag)
             if (laneNote.isNotBlank()) appendLine(laneNote)
+            if (rbNote.isNotBlank()) appendLine(rbNote)
+            if (prefs.mapSource() == "tomtom" && map.tomTomLayers.isNotBlank()) appendLine(map.tomTomLayers)
             // (the report is made on the phone: the car screen's own figures, from the last time Android Auto was on)
             if (CarDiag.screen.isNotBlank() || CarDiag.shift.isNotBlank()) appendLine("Android Auto screen: ${CarDiag.screen} · ${CarDiag.shift}")
             if (CarDiag.cluster.isNotBlank()) appendLine("Écran conducteur : ${CarDiag.cluster}")
@@ -2366,6 +2401,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             if (limitInfo.isNotBlank()) appendLine("Speed limit last shown: $limitInfo")
             try { RouteEnds.text(ctx).takeIf { it.isNotBlank() }?.let { appendLine(); appendLine("Last routes ended:"); append(it) } } catch (e: Throwable) { }
             try { com.headunit.launcher.car.CarCardLog.text(ctx).takeIf { it.isNotBlank() }?.let { appendLine(); appendLine("Car search card closed:"); append(it) } } catch (e: Throwable) { }
+            try { GuideLog.text(ctx).takeIf { it.isNotBlank() }?.let { appendLine(); appendLine("Guidance on the route:"); append(it) } } catch (e: Throwable) { }
             try { SoundLog.text(ctx).takeIf { it.isNotBlank() }?.let { appendLine(); appendLine("Music lowered and given back:"); append(it) } } catch (e: Throwable) { }
             try { NetHealth.text(ctx).takeIf { it.isNotBlank() }?.let { appendLine(); appendLine("Connection problems:"); append(it) } } catch (e: Throwable) { }
             try { BgLog.text().takeIf { it.isNotBlank() }?.let { appendLine(); appendLine("In the background today:"); append(it) } } catch (e: Throwable) { }
@@ -5828,6 +5864,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     private var lastPosAt = 0L
+    /** How the guidance last followed the route, for [GuideLog]. */
+    private var guideState = ""
     private var posDt = 1000L
     private var lastMeasured: Fix? = null
 
@@ -6517,6 +6555,18 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // off the route, the distance along it stays where you left it (until the new route comes) instead of following the nearest bit
         val guideProg = if (onR) gProg else if (!jump && s.dist <= offLim) s.progress else if (trustProg >= 0.0) trustProg else s.progress
         onRouteNow = onR
+        // for the problem report: a line each time the guidance changes how it follows the route (#604)
+        if (newFix) {
+            val state = when { onR -> "on the route"; jump -> "jump ahead ignored"; wrongWay -> "wrong way"; headingOff -> "heading off the route"; else -> "off the route" }
+            if (state != guideState) {
+                guideState = state
+                try {
+                    GuideLog.note(ctx, String.format(java.util.Locale.UK, "%s · %s · guidance at %.2f of %.2f km (closest point %.2f km) · GPS %.0f m from the route (limit %.0f) · GPS accuracy %.0f m%s · %.0f km/h · next: %s",
+                        state, if (isCar) "car" else "phone", guideProg / 1000.0, r.len / 1000.0, s.progress / 1000.0, s.dist, offLim, p.acc,
+                        if (gpsReliableForReroute) "" else " (too rough to reroute)", p.speed * 3.6, turn?.let { "${it.maneuver} in ${Math.round(it.dist)} m" } ?: "-"))
+                } catch (e: Exception) { }
+            }
+        }
         if (onR) curProg = guideProg
         if (onR && newFix) try { applyRouteLimit(r, guideProg, p) } catch (e: Exception) { }
         else if (!onR && nextLimit != null) { nextLimit = null; map.setSpeedChange(null, null) }
@@ -8479,6 +8529,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 "Lanes for the next turn (${provider.ifBlank { "offline" }}, ${Math.round(s0.off - cur.off)} to ${Math.round(s0.end - cur.off)} m from it): " +
                     s0.lanes.joinToString(" | ") { ln -> ln.dirs.joinToString("+") { it.lowercase() } + (ln.follow?.let { f -> " (use: ${f.lowercase()})" } ?: "") }
             } ?: laneNote
+            // for the feedback report: the roundabout ahead as the route data gives it (the exit number and the roads' compass bearings),
+            // so a wrong exit can be traced to the data or the app (#589)
+            if (cur.off != rbNoteFor && cur.maneuver.uppercase().startsWith("ROUNDABOUT")) rbNoteFor = cur.off
+                .also { rbNote = "Last roundabout ahead (${provider.ifBlank { "offline" }}): ${cur.maneuver}, exit ${cur.roundExit}, " +
+                "way in ${Math.round(cur.rbIn)}, way out ${Math.round(cur.rbOut)}, other roads ${cur.rbExits.joinToString(" ") { Math.round(it).toString() }.ifBlank { "none" }}, " +
+                "traffic goes ${if (roundaboutClockwise) "clockwise" else "anticlockwise"} (${detectedCountry.ifBlank { "country unknown" }})" }
             val laneSec = realSec
             val laneAdv = laneSec?.let { Geo.laneAdvice(it, cur.maneuver) }
             val laneMove = laneSec?.let { Geo.laneAdvice(it, cur.maneuver, move = true) }
@@ -9558,7 +9614,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (hzWinRoute !== r) {
             rawHz = emptyList(); hzWinRoute = r; hzWinEnd = -1.0; hzRetryAt = 0L
             placed = null; placedSig = 0
-            map.setStopSigns(emptyList()); map.setGiveWaySigns(emptyList()); map.setCrossings(emptyList()); map.setSpeedBumps(emptyList()); bumpsShownSig = -1
+            map.setStopSigns(emptyList()); map.setGiveWaySigns(emptyList()); map.setBoxJunctions(emptyList()); map.setCrossings(emptyList()); map.setSpeedBumps(emptyList()); bumpsShownSig = -1
         }
         barProgress = progress
         val d = dest
@@ -9660,6 +9716,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     // STOP and Give Way signs on the route (only where OpenStreetMap has a road-matched sign)
                     map.setStopSigns(if (stopSignsOn) pl.hz.filter { it.poi.kind == "stop" }.take(300).map { it.poi.pos } else emptyList())
                     map.setGiveWaySigns(if (stopSignsOn) pl.hz.filter { it.poi.kind == "give_way" }.take(300).map { it.poi.pos } else emptyList())
+                    // yellow box junctions on the route (#603), with the same switch as the signs
+                    map.setBoxJunctions(if (stopSignsOn) pl.hz.filter { it.poi.kind == "box" }.take(200).map { it.poi.pos } else emptyList())
                 } catch (e: Exception) { placedSig = sig } finally { placing = false }
             }
         }
@@ -9807,7 +9865,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                     achime("bump", android.media.ToneGenerator.TONE_PROP_ACK)
                     raiseAlert("bump", "Ralentisseur devant", 5000)
                 }
-            } else if (prefs.b(PreferenceKeys.SCHOOLS, true) && ahead < 300.0 && h.side < 60.0 && RouteExtras.schoolTime(now) && hzAlerted.add(key)) {
+            // (only a school close to the road: one found within 90 m, measured to the middle of its grounds, was warned about too, with
+            // the school well away from the street, joel941703-hash #462)
+            } else if (h.poi.kind == "school" && prefs.b(PreferenceKeys.SCHOOLS, true) && ahead < 300.0 && h.side < 60.0 && RouteExtras.schoolTime(now) && hzAlerted.add(key)) {
                 raiseAlert("school", "École devant : ${h.poi.name}", 5000)
                 aspeak("school", "École devant", true)
             }
@@ -9874,6 +9934,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var portraitSheetOn by mutableStateOf(false)
     /** The portrait route layout is up: warnings pop up just under the turn card (drawn there) instead of above the trip card. */
     var alertsUnderTurn by mutableStateOf(false)
+    /** The minimal view is on (the lane close-up under the turn card is left out then, so the turn card keeps its own lanes). */
+    var minimalHud by mutableStateOf(false)
     /** Settings' live map preview is showing (see [previewInSettings]). */
     var settingsPreview = false
         private set
@@ -10721,6 +10783,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     /** The last lane list shown, as the route data gave it (for the feedback report). */
     var laneNote = ""
         private set
+    /** The last roundabout ahead, as the route data gave it (for the feedback report, #589). */
+    var rbNote = ""
+        private set
+    /** (the roundabout [rbNote] was written for, so it isn't rebuilt every second on the way to it) */
+    private var rbNoteFor = -1.0
     /** What the last look for the real lanes found (for Demo mode and the feedback report). */
     var laneDiag = ""
         private set

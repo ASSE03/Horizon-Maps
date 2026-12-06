@@ -842,6 +842,8 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nSizes.rows(code))
         for (code in m.keys) addOwn(m, code, I18nOrbit.rows(code))
         for (code in m.keys) addOwn(m, code, I18nZebras.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nBoxJunction.rows(code))
+        for (code in m.keys) addOwn(m, code, I18nBeacons3d.rows(code))
         for (code in m.keys) addOwn(m, code, I18nRouteLimit.rows(code))
         for (code in m.keys) addOwn(m, code, I18nDataAuto.rows(code))
         for (code in m.keys) addOwn(m, code, I18nPhoneBattery.rows(code))
