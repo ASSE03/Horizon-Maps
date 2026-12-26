@@ -5014,7 +5014,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // left off so the two never disagree
         if (!routeLimitsWanted(r)) {
             clearRouteLimitIfNeeded()
-            if (nextLimit != null) { nextLimit = null; map.setSpeedChange(null, null) }
+            if (nextLimit != null) { nextLimit = null; map.clearSpeedChanges() }
             return
         }
         val secs = r.limits
