@@ -14,7 +14,9 @@ data class PackRegion(val id: String, val name: String, val group: String, val p
                       /** For a region inside a country (Bavaria in Germany): the country's pack id. Blank for a whole area. */
                       val parent: String = "",
                       /** Other names it goes by (Bayern for Bavaria), for working out which region you're in. */
-                      val also: List<String> = emptyList()) {
+                      val also: List<String> = emptyList(),
+                      /** Other countries and islands it covers (Curaçao in Central America), by their two letters. */
+                      val covers: List<String> = emptyList()) {
     // the old Great Britain pack lives in the HeadUnitOrbis repo and isn't rebuilt; every other area is built in the Horizon-Maps repo
     val url: String get() = if (id == "gb") "$RELEASES/pack-$id" else "$COUNTRY_RELEASES/pack-$id"
     /** Where the speed limit and camera files are: the same release, except the old Great Britain pack, whose extras are built in Horizon-Maps. */
@@ -30,7 +32,18 @@ object PackRegions {
         return (if (parts.size > 1) parts.drop(1) else parts).joinToString("-")
     }
 
-    private fun r(group: String, path: String, name: String, cc: String) = PackRegion(idOf(path), name, group, path, cc)
+    private fun r(group: String, path: String, name: String, cc: String) = idOf(path).let { id ->
+        PackRegion(id, name, group, path, cc, also = ALSO[id] ?: emptyList(), covers = INSIDE[id]?.split(' ') ?: emptyList()) }
+
+    /** Countries and islands that have no download of their own, by the area that has them (checked against the areas' own files). */
+    private val INSIDE = mapOf(
+        "dutch-caribbean" to "AW CW BQ SX MF BL",
+        "central-america" to "CW AW BQ SX MF BL AI AG BB VG VI KY DM GD MS KN LC VC TT TC", "haiti-and-domrep" to "HT",
+        "gcc-states" to "SA QA KW BH OM", "israel-and-palestine" to "PS", "malaysia-singapore-brunei" to "SG BN", "senegal-and-gambia" to "GM",
+        "morocco" to "EH", "american-oceania" to "AS MP", "guernsey-jersey" to "JE", "italy" to "SM VA", "finland" to "AX", "china" to "HK MO")
+    /** Islands and groups of islands that aren't countries of their own, the same way. */
+    private val ALSO = mapOf("dutch-caribbean" to listOf("Caribbean", "Netherlands Antilles", "Bonaire", "Saba", "Sint Eustatius", "Statia", "Saint Martin"),
+        "central-america" to listOf("Caribbean", "West Indies", "Antilles", "Bonaire", "Saba", "Sint Eustatius", "Saint Martin", "Tobago", "Barbuda", "Nevis", "Grenadines"))
 
     val groups = listOf("Royaume-Uni et Irlande", "Europe", "États-Unis", "Canada", "Mexique et Amérique centrale", "Amérique du Sud", "Asie", "Afrique", "Océanie")
 
@@ -75,8 +88,9 @@ object PackRegions {
             "nunavut", "ontario", "prince-edward-island", "quebec", "saskatchewan", "yukon",
         )
         for (s in provinces) add(r("Canada", "north-america/canada/$s", title(s), "CA"))
-        add(r("Mexique et Amérique centrale", "north-america/mexico", "Mexique", "MX"))
-        add(r("Mexique et Amérique centrale", "central-america", "Amérique centrale (tout)", ""))
+        add(r("Mexico & Central America", "north-america/mexico", "Mexico", "MX"))
+        add(r("Mexico & Central America", "cut/dutch-caribbean", "Dutch Caribbean (Aruba, Bonaire, Curaçao…)", ""))
+        add(r("Mexico & Central America", "central-america", "Central America (all)", ""))
         val ca = listOf(
             "bahamas" to ("Bahamas" to "BS"), "belize" to ("Belize" to "BZ"), "costa-rica" to ("Costa Rica" to "CR"), "cuba" to ("Cuba" to "CU"),
             "el-salvador" to ("El Salvador" to "SV"), "guatemala" to ("Guatemala" to "GT"), "haiti-and-domrep" to ("Haiti & Dominican Republic" to "DO"),
@@ -231,6 +245,8 @@ object PackRegions {
      * out from your position with OpenStreetMap's place lookup (one request, made when the picker opens). Null: not known (no signal).
      */
     fun nearYou(p: LL): Pair<PackRegion, PackRegion?>? {
+        // (the lookup may give these islands as the Netherlands, which they belong to)
+        if (inDutchCaribbean(p)) return byId("dutch-caribbean") to byId("central-america")
         val c = URL("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&accept-language=en&lat=${p.lat}&lon=${p.lon}")
             .openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 15000
@@ -252,6 +268,9 @@ object PackRegions {
         return whole to null
     }
 
+    /** Aruba, Curaçao and Bonaire, or Sint Maarten, Saba and Statia (the same boxes as "Build country packs" cuts out, without Venezuela's coast). */
+    internal fun inDutchCaribbean(p: LL) = p.lat in 11.95..12.70 && p.lon in -70.15..-68.10 && !(p.lat < 12.25 && p.lon < -69.6) || p.lat in 17.42..18.15 && p.lon in -63.30..-62.75
+
     /** The country's two letters from OpenStreetMap's place lookup, asked with the position rounded to about a kilometre; null: not known. */
     fun countryAt(lat: Double, lon: Double): String? {
         val at = java.lang.String.format(java.util.Locale.ROOT, "lat=%.2f&lon=%.2f", lat, lon)
@@ -260,6 +279,25 @@ object PackRegions {
         c.setRequestProperty("User-Agent", "HorizonNav/1.0")
         val body = try { if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else return null } finally { c.disconnect() }
         return org.json.JSONObject(body).optJSONObject("address")?.optString("country_code")?.uppercase()?.takeIf { it.length == 2 }
+    }
+
+    /** For searching: no accents or capitals, and "saint" as "st" ("curacao" finds Curaçao, "saint lucia" St. Lucia). */
+    private fun plain(s: String) = java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").replace("saint ", "st ").replace("st. ", "st ")
+
+    /**
+     * The areas that match what was typed, each with the name it was found by when that isn't its own: another name for it, or a country or
+     * island inside it. Countries are found by their name in English and in [language].
+     */
+    fun find(typed: String, language: java.util.Locale = java.util.Locale.ENGLISH): List<Pair<PackRegion, String>> {
+        val q = plain(typed.trim()); if (q.isEmpty()) return emptyList()
+        return all.mapNotNull { r ->
+            if (plain(r.name).contains(q)) return@mapNotNull r to ""
+            val codes = if (r.parent.isBlank() && r.country !in listOf("US", "CA")) r.covers + r.country else r.covers
+            val names = r.also + codes.filter { it.isNotBlank() }.flatMap { c -> java.util.Locale("", c).let { l -> listOf(l.getDisplayCountry(java.util.Locale.ENGLISH), l.getDisplayCountry(language)) } }
+            val hit = names.filter { plain(it).contains(q) }.distinctBy { plain(it) }
+            if (hit.isNotEmpty()) r to hit.take(3).joinToString(", ") else if (plain(r.group).contains(q)) r to "" else null
+        }
     }
 
     private fun title(s: String) = s.split('-').joinToString(" ") { w -> if (w == "of" || w == "and") w else w.replaceFirstChar { it.uppercase() } }
@@ -272,7 +310,7 @@ object PackRegions {
     fun suggestFor(cc: String): PackRegion? = when (cc.uppercase()) {
         "", "US", "CA" -> null          // these are split by state / province: let the person pick
         "GB" -> byId("ew")
-        else -> all.firstOrNull { it.country.equals(cc, true) }
+        else -> all.firstOrNull { it.country.equals(cc, true) } ?: all.filter { cc.uppercase() in it.covers }.minByOrNull { it.covers.size }   // (the smallest: Curaçao's own area before all of Central America)
     }
 
     /**

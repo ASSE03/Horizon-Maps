@@ -18,7 +18,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 *Language and units*
 
 - **Language**: the whole app, directions and Android Auto. *Phone's language* uses English when the phone's isn't one of these. **Missing your language?** asks for it on GitHub.
-- **Distance and speed** (miles or km), **Clock** (12 or 24-hour, or follow the device), **Temperature** (°C or °F).
+- **Distance and speed** (miles, miles and yards, or km), **Clock** (12 or 24-hour, or follow the device), **Temperature** (°C or °F).
 - **Driving side**: right-hand drive (UK, cards on the left) or left-hand drive (US, Europe, screen mirrored), or automatic.
 
 ## Screen & theme
@@ -110,6 +110,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 
 - **Live weather**: checks the weather where you are every 10 minutes. Everything below needs it.
 - **Rain on the map**, **Snow on the map**: heavier in a downpour or storm.
+- **Glassy raindrops**: each drop bends the map behind it, like real water. It starts on for fast phones and off for head units and slower phones, where it could make the map jerky. You can switch it either way.
 - **Fog and mist on the map**: a pale wash and a thick haze in fog or mist. Off shows them as a plain overcast day.
 - **Haze towards the horizon**: the sky matches the weather (grey when overcast, thicker in rain).
 - **Weather advice**: a quiet note in heavy rain, snow, fog or ice when you're near the limit.
@@ -123,6 +124,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 - **Live traffic**: traffic colours on the roads.
 - **Only show traffic on your route while navigating**: off shows traffic on the roads around you too.
 - **Light traffic in green**: free-flowing main roads shown green, as well as slow traffic in amber and red.
+- **Only show heavier traffic**: leaves out light slowing on the map, such as waiting at traffic lights.
 - **Blend traffic colours**: on the route line and the trip card's route bar, the colours run into each other instead of changing in steps.
 
 **On your route**
@@ -178,7 +180,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 **Trip card**
 - **Route bar on the trip card**: traffic, cameras, services and stops, with your progress.
 - **Next services card**.
-- **Hazard radar**: the next 2 miles (3 km): bends, crossings, schools, bumps, cameras and checks.
+- **Hazard radar**: the next 2 miles (3 km), or half a mile (1 km) at town speeds: bends, crossings, schools, bumps, cameras and checks.
 
 **On an upright screen**
 - The trip sheet along the bottom is slim: pull it up for the rest. **Full-size route bar**, **Always show the next stop**, **Always show services and weather** and **Always show fuel cost** keep that part showing all the time.
@@ -201,7 +203,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 
 **Speed limits**
 - **Show speed limits**: off hides the limit sign, the warnings for going over it and the limit signs on the map.
-- **Upcoming speed limits**: the next limit on your route, on the map where it changes and as a small sign with its distance, from about half a mile away.
+- **Upcoming speed limits**: the next limit on your route, on the map where it changes and as a small sign with its distance, from about half a mile away. When several changes come less than half a mile apart, up to three are shown.
 - **Show estimated limits**: where no limit is mapped, the usual one for that kind of road (greyed out). Off shows no sign.
 
 **Over the limit**

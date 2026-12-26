@@ -26,13 +26,13 @@ class BuildingTiles(ctx: Context, val Z: Int = 14, private val far: Boolean = fa
         @Volatile var dead = false
         @Volatile var busy = false
         @Volatile var lmSig = 0
-        /** The extra buildings here are in its shape (or there are none). */
-        @Volatile var extras = false
         /** A few of its houses, for seasonal decorations (see [Homes]). */
         @Volatile var homes = FloatArray(0)
         // (graphics side: only touched on the map's drawing thread)
         /** Per part on the graphics chip: corner buffer, triangle buffer, solid triangle numbers, ground-shade triangle numbers. */
         val gl = ArrayList<IntArray>()
+        /** For each of those, its buildings by where they stand. */
+        val blocks = ArrayList<BuildingMesh.Blocks>()
         var bytes = 0L; var shownAt = 0L; var buildings = 0
     }
 
@@ -116,8 +116,8 @@ class BuildingTiles(ctx: Context, val Z: Int = 14, private val far: Boolean = fa
     /** New landmarks were listed or arrived: tiles holding one are made again without its own block. */
     fun landmarksChanged() { work.execute { for (t in tiles.values) if (t.built && !t.dead && sigFor(t) != t.lmSig) make(t) } }
 
-    /** The extra buildings for a part of the map have come: the pieces in it are made again with them, in the background. */
-    private val cameExtras: (String) -> Unit = { file -> work.execute { for (t in tiles.values) if (t.built && !t.dead && !t.extras && ExtraBuildings.file(Z, t.x, t.y) == file) make(t) } }
+    /** The extra buildings for a part of the map have come, or newer ones: the pieces in it are made again with them, in the background. */
+    private val cameExtras: (String) -> Unit = { file -> work.execute { for (t in tiles.values) if (t.built && !t.dead && ExtraBuildings.file(Z, t.x, t.y) == file) make(t) } }
 
     /** Sloped roofs on houses (Settings › 3D & light). */
     @Volatile private var sloped = true
@@ -130,7 +130,7 @@ class BuildingTiles(ctx: Context, val Z: Int = 14, private val far: Boolean = fa
 
     /** The drawing context was made again (the shapes on the graphics chip went with the old one): make them all again. */
     fun contextReset() {
-        for (t in tiles.values) { t.gl.clear(); t.bytes = 0; t.mesh = null; t.built = false }
+        for (t in tiles.values) { t.gl.clear(); t.blocks.clear(); t.bytes = 0; t.mesh = null; t.built = false }
         covered = null; coveredT = null; onChanged()
         work.execute { refresh() }
     }
@@ -214,7 +214,6 @@ class BuildingTiles(ctx: Context, val Z: Int = 14, private val far: Boolean = fa
             val (mapped, extent) = BuildingMesh.read(b)
             val more = ExtraBuildings.at(context, Z, t.x, t.y, extent, cameExtras)
             val blds = if (more.isNullOrEmpty()) mapped else mapped + ExtraBuildings.missing(mapped, more)
-            t.extras = more != null
             val unit = 40075016.686 * Math.cos(Math.toRadians(t.lat)) / (1 shl Z) / extent
             val sig = sigFor(t)
             val skip = landmarkSkip(t, unit, extent)

@@ -4,6 +4,43 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+### New
+- Dutch Caribbean download: Aruba, Bonaire, Curaçao, Sint Maarten, Saba and Statia now have a small offline area of their own, so you no longer need all of Central America
+- One-way arrows: zoom in close and one-way streets show which way the traffic goes (thanks to desko1973, #716)
+- Fix map: spotted a mistake on the map? Tap the place, then "Fix map" to tell the people who make it (thanks to desko1973, #716)
+
+### Improved
+- Rain on the map looks more like rain: bigger drops that start close to you and shrink as they fall into the map. On fast phones each drop also gently bends the map behind it, like real water. Head units and slower phones can turn that on too, in Settings › Weather › Glassy raindrops
+
+### Fixed
+- Routes go to the road your address is on: a route to a house could end on the road behind it, with no way through. It now ends on the street in the address, and so do any stops. A route from your home, work, a saved place or somewhere you've just been starts on its street too. Works with or without an API key
+
+## 1.0.1445 — 26 Dec 2026
+
+### New
+- Next turn while another app is open: on Android Auto, the next turn stays in the car's bar when you switch to your music or another app. Tap it to come back (thanks to Brainsie, #726)
+- Miles and yards: short distances in yards instead of feet, on screen and spoken, under Settings > General > Units (thanks to clayts450, #723)
+- Calmer traffic colours: turn on Only show heavier traffic in Settings to leave out light slowing, such as waiting at traffic lights (thanks to fm4547379-create, #722)
+- Several speed limits ahead: when limits change less than half a mile apart, up to three show together, nearest first, with a sign on the map at each. Further apart, only the next one shows (thanks to desko1973, #719)
+
+### Improved
+- Electric cars, better hills: the battery estimate now uses detailed height maps instead of 100 spot checks, and keeps them on your device so a route you've seen online has its hills offline too (thanks to notz, #715)
+- Setting Home and Work: tap an empty Home or Work button to use where you are now, or search for the address (thanks to rippyblogger)
+- Hazard radar in town: it covers the next half mile (1 km) at town speeds instead of 2 miles, so crossings and bumps no longer pile up on it (thanks to desko1973, #718)
+- 3D buildings at night: roofs and walls stand out more from the ground, with a soft light edge round each roof
+- Street lamps: the posts no longer fade to nothing when you zoom out, and are brighter at night
+- Smoother in big cities: with the 3D buildings on, only the buildings on the screen are drawn, so places like central London should move much more freely
+- Smoother with lots of places in view: shops, cafés and other places on the map are drawn in one go rather than one by one, which was the main cause of the stutter in busy city centres, most of all with the map tilted
+- Easier to find the area to download: searching for an island or small country (Curaçao, Aruba, Barbados, Qatar, Hong Kong...) now shows the bigger area that has it, and country names can be typed in your own language
+
+### Fixed
+- Keyboard opening by itself: on an upright screen the keyboard could slide up over Home and Work as the app opened, and come back when you closed it. It now opens only when you tap the search bar (thanks to desko1973, #717)
+- An old trip coming back: a place you had sent to Horizon Nav from another app could show up again as a new route when you reopened it from the recent apps list. It's now used only once (thanks to ALF32004, #724)
+- Rerouting on newer roads: if the online routes don't know the road you're on, the new route comes from your downloaded map, instead of sending you back to the old route over and over (thanks to rippyblogger)
+- Missing 3D buildings: houses added to our building files since you last opened a place now show straight away, instead of only after restarting the app a day later
+- The distance to the next turn no longer shows "0.1 ft" for a moment as it changes from miles to feet
+- Building shadows no longer darken the route line in narrow streets
+
 ## 1.0.1437 — 25 Dec 2026
 
 ### New

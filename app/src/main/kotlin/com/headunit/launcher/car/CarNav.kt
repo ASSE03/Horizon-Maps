@@ -454,6 +454,7 @@ class CarNavSession : Session() {
         map.setView(prefs.b(PreferenceKeys.SATELLITE, false), prefs.b(PreferenceKeys.BUILDINGS_3D, true))
         map.treesEnabled(prefs.b(PreferenceKeys.TREES, com.headunit.launcher.DeviceClass.strong()))
         com.headunit.launcher.Season.on = prefs.b(PreferenceKeys.SEASONAL, true)
+        com.headunit.launcher.LandmarkLayer.glassRain = prefs.b(PreferenceKeys.GLASS_RAIN, com.headunit.launcher.DeviceClass.quick())
         // fork FR : sur la voiture, seulement si « Lampadaires sur Android Auto » est aussi activé
         map.lampsEnabled(prefs.b(PreferenceKeys.LAMPS, com.headunit.launcher.DeviceClass.strong()) && prefs.b(PreferenceKeys.CAR_LAMPS, true))
         map.applyLampGap(prefs.s(PreferenceKeys.LAMPGAP, "40").toDoubleOrNull() ?: 40.0)
@@ -1075,9 +1076,11 @@ class MapScreen(carContext: CarContext, private val holder: CarHolder) : Screen(
         fun distance(m: Double, imperial: Boolean): Distance = if (imperial) {
             val ft = m * 3.28084
             val mi = m / 1609.344
+            val yd = if (com.headunit.launcher.Geo.yards) com.headunit.launcher.Geo.nearYards(m) else null
             when {
-                ft < 100 -> Distance.create(Math.max(10L, Math.round(ft / 10) * 10).toDouble(), Distance.UNIT_FEET)
-                ft < 528 -> Distance.create(Math.max(100L, Math.round(ft / 50) * 50).toDouble(), Distance.UNIT_FEET)
+                yd != null -> Distance.create(yd.toDouble(), Distance.UNIT_YARDS)
+                ft < 100 && !com.headunit.launcher.Geo.yards -> Distance.create(Math.max(10L, Math.round(ft / 10) * 10).toDouble(), Distance.UNIT_FEET)
+                ft < 528 && !com.headunit.launcher.Geo.yards -> Distance.create(Math.max(100L, Math.round(ft / 50) * 50).toDouble(), Distance.UNIT_FEET)
                 mi < 10 -> Distance.create(Math.round(mi * 10) / 10.0, Distance.UNIT_MILES_P1)
                 else -> Distance.create(Math.round(mi).toDouble(), Distance.UNIT_MILES)
             }

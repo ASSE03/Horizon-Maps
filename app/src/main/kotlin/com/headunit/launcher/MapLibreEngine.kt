@@ -215,13 +215,15 @@ object MapLibreEngine {
     const val HILLS_CREDIT = "Terrain Tiles: © Mapzen and others (SRTM, GMTED2010, ETOPO1, NED and other open sources), on AWS Open Data"
 
     /** Footpaths shown or not, light traffic in green or not, and hill shading on or off, on the map [st] as it is. */
-    private fun applyLayerOpts(st: Style, o: Triple<Boolean, Boolean, Boolean>, night: Boolean) {
-        val (paths, green, hills) = o
+    private class LayerOpts(val paths: Boolean, val green: Boolean, val hills: Boolean, val heavy: Boolean)
+    private fun applyLayerOpts(st: Style, o: LayerOpts, night: Boolean) {
+        val paths = o.paths; val green = o.green; val hills = o.hills
         try { st.getLayer("road-path")?.setProperties(PropertyFactory.visibility(if (paths) "visible" else "none")) } catch (e: Throwable) { }
         try {
-            (st.getLayer("traffic") as? org.maplibre.android.style.layers.LineLayer)?.setFilter(
-                if (green) Expression.literal(true)
-                else Expression.raw("[\"any\",[\"==\",[\"get\",\"road_closure\"],true],[\"<\",[\"coalesce\",[\"get\",\"traffic_level\"],1],0.75]]"))
+            (st.getLayer("traffic") as? org.maplibre.android.style.layers.LineLayer)?.let { l ->
+                l.setFilter(if (green) Expression.literal(true) else Expression.raw(MapExtras.trafficShown(o.heavy)))
+                l.setProperties(PropertyFactory.lineColor(Expression.raw(MapExtras.trafficColour(o.heavy).toString())))
+            }
         } catch (e: Throwable) { }
         try {
             val has = st.getLayer("hills") != null
@@ -429,6 +431,19 @@ object MapLibreEngine {
         st.getSourceAs<GeoJsonSource>("landmark-pins")?.setGeoJson(j)
     }
 
+    /** The one-way street arrow, pointing along the road: white with a thin grey edge (softer at night). */
+    private fun onewayArrow(d: Float, night: Boolean): android.graphics.Bitmap {
+        val bmp = android.graphics.Bitmap.createBitmap(Math.round(26 * d), Math.round(14 * d), android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp); c.scale(d, d)
+        val a = android.graphics.Path().apply { moveTo(3f, 7f); lineTo(21f, 7f); moveTo(16f, 3f); lineTo(22f, 7f); lineTo(16f, 11f) }
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        p.color = if (night) 0xFF2E3444.toInt() else 0xFF7F8CA3.toInt(); p.strokeWidth = 4.2f; c.drawPath(a, p)
+        p.color = if (night) 0xFFC9D3E8.toInt() else 0xFFFFFFFF.toInt(); p.strokeWidth = 2.2f; c.drawPath(a, p)
+        return bmp
+    }
+
     /** The road number badges' pictures: a rounded box with a thin edge, stretched round the number (only its middle stretches, so the corners stay round). */
     private fun addShields(ctx: Context, st: Style) {
         val d = ctx.resources.displayMetrics.density
@@ -443,6 +458,7 @@ object MapLibreEngine {
         val w = 20 * d; val h = 16 * d; val k = 5f * d
         val sx = listOf(org.maplibre.android.maps.ImageStretches(k, w - k)); val sy = listOf(org.maplibre.android.maps.ImageStretches(k, h - k))
         val content = org.maplibre.android.maps.ImageContent(2f * d, 2f * d, w - 2f * d, h - 2f * d)
+        for (night in listOf(false, true)) st.addImage(MapExtras.onewayIcon(night), onewayArrow(d, night))
         st.addImage(MapExtras.SHIELD_BLUE, shield(0xFF2D6FD0.toInt(), 0xFFFFFFFF.toInt()), sx, sy, content)
         st.addImage(MapExtras.SHIELD_GREEN, shield(0xFF1F7A3C.toInt(), 0xFFFFFFFF.toInt()), sx, sy, content)
         st.addImage(MapExtras.SHIELD_WHITE, shield(0xFFFFFFFF.toInt(), 0xFF111111.toInt()), sx, sy, content)
@@ -782,7 +798,7 @@ object MapLibreEngine {
                 "road-label" -> { l.put("minzoom", 15.5); l.getJSONObject("layout").put("symbol-spacing", 520).put("text-padding", 14).put("text-transform", "uppercase").put("text-letter-spacing", 0.12) }
                 // shops and places with coloured circle icons, from zoom 15, as on the Mapbox map
                 // (petrol stations and chargers from zoom 13, the rest closer in, the most useful first: see MapExtras.poiFilter)
-                "poi-r1" -> { l.put("minzoom", 13.0); MapExtras.restylePoi(l, dark) }
+                "poi-r1" -> { for (x in MapExtras.poiLayers(l, dark)) out.put(x); continue }
                 "poi-r7" -> { l.put("minzoom", 18.0); MapExtras.restylePoi(l, dark) }
                 "place-village", "place-small" -> { l.put("maxzoom", 15.0); l.optJSONObject("paint")?.put("text-opacity", 0.85) }
             }
@@ -831,6 +847,8 @@ object MapLibreEngine {
                 out.put(l); continue
             }
             out.put(l)
+            // arrows on one-way streets: on the road, under the 3D buildings and the route line
+            if (l.optString("id") == "building") out.put(MapExtras.onewayLayer("omt", dark))
         }
         if (!satellite) theme?.look?.let { MapThemes.paint(out, it, dark) }
         val edged = if (satellite) out else shoreline(out, dark)
@@ -872,9 +890,9 @@ object MapLibreEngine {
     }
 
     @Composable
-    fun Map(modifier: Modifier, style: String, lat: Double, lon: Double, zoom: Double, scenery: String?, dark: Boolean = false, light: FloatArray? = null, trafficKey: String? = null, nav: MapBinding? = null, duskLook: Boolean = false, pixelRatio: Float = 0f, satellite: Boolean = false, satKey: String? = null, hideTraffic: Boolean = false, buildingSee: Int = 0, roofs: Boolean = true, theme: MapTheme? = null, paths: Boolean = true, trafficGreen: Boolean = true, hills: Boolean = false, sharp: Int = 100, resting: Boolean = false, onStatus: (String) -> Unit) {
+    fun Map(modifier: Modifier, style: String, lat: Double, lon: Double, zoom: Double, scenery: String?, dark: Boolean = false, light: FloatArray? = null, trafficKey: String? = null, nav: MapBinding? = null, duskLook: Boolean = false, pixelRatio: Float = 0f, satellite: Boolean = false, satKey: String? = null, hideTraffic: Boolean = false, buildingSee: Int = 0, roofs: Boolean = true, theme: MapTheme? = null, paths: Boolean = true, trafficGreen: Boolean = true, hills: Boolean = false, trafficHeavy: Boolean = false, sharp: Int = 100, resting: Boolean = false, onStatus: (String) -> Unit) {
         // (Settings › Footpaths and trails, Light traffic in green and Hill shading: set on each new style and when they change)
-        val layerOpts = androidx.compose.runtime.rememberUpdatedState(Triple(paths, trafficGreen, hills))
+        val layerOpts = androidx.compose.runtime.rememberUpdatedState(LayerOpts(paths, trafficGreen, hills, trafficHeavy))
         // (walking or cycling: the traffic colours are hidden, as they showed through the route line; switched without reloading the map)
         val trafficHidden = androidx.compose.runtime.rememberUpdatedState(hideTraffic)
         val ctx = LocalContext.current
@@ -1021,7 +1039,7 @@ object MapLibreEngine {
                 try {
                     if (!LandmarkLayer.available) { lastStatus += "; landmark layer missing"; overlay.layerState = "missing (native part not loaded)" }
                     else {
-                        val below = st.layers.firstOrNull { it is org.maplibre.android.style.layers.SymbolLayer }?.id
+                        val below = st.layers.firstOrNull { it is org.maplibre.android.style.layers.SymbolLayer && it.id != MapExtras.ONEWAY }?.id
                         val cl = org.maplibre.android.style.layers.CustomLayer("landmarks-3d", LandmarkLayer.createHost(overlay))
                         if (below != null) st.addLayerBelow(cl, below) else st.addLayer(cl)
                         lastStatus += "; landmarks in the map"; overlay.layerState = "added"
@@ -1232,6 +1250,7 @@ object MapLibreEngine {
                     }
                     // (the route you follow: the 3D buildings right beside it are drawn see-through, so it shows through them)
                     nl.onRoute = { pts -> overlay.seeRoute = pts; map.triggerRepaint() }
+                    nl.onRouteWide = { w -> overlay.routeWide = w }
                     nl.onWeather = { code -> overlay.setWeather(code); main.removeCallbacks(wxTick); if (overlay.weatherOn) main.post(wxTick) }
                     // a finger on the map (drag, pinch, twist, tilt) stops the follow camera, as on the Mapbox map; once it lets go, the
                     // Mapbox map is moved to the same place, so the app's next move (the zoom buttons, back to you) starts from there
@@ -1286,8 +1305,8 @@ object MapLibreEngine {
             try { while (true) { kotlinx.coroutines.delay(1000); if (nav == null) onStatus(line()) } } finally { cho.removeFrameCallback(cb) }
         }
         LaunchedEffect(poiVersion.intValue) { view.getMapAsync { map -> map.getStyle { st -> applyPoi(st) } } }
-        LaunchedEffect(paths, trafficGreen, hills) {
-            view.getMapAsync { map -> map.getStyle { st -> applyLayerOpts(st, Triple(paths, trafficGreen, hills), dark || dusk) } }
+        LaunchedEffect(paths, trafficGreen, hills, trafficHeavy) {
+            view.getMapAsync { map -> map.getStyle { st -> applyLayerOpts(st, LayerOpts(paths, trafficGreen, hills, trafficHeavy), dark || dusk) } }
         }
         // (Horizon's own traffic: its lines are put in again when there is newer traffic, and whenever the map's style was loaded afresh)
         if (trafficKey == HorizonTraffic.MARK) LaunchedEffect(HorizonTraffic.stamp.intValue, trafficGreen, styleJson, hideTraffic) {

@@ -5,6 +5,12 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Flèches de sens unique sur les rues, de près.
+- Signaler une erreur de carte à un endroit (OpenStreetMap ou TomTom).
+- Jusqu'à trois prochaines limitations affichées quand elles changent de près.
+- Domicile et Travail peuvent être réglés sur l'endroit où vous êtes, depuis leurs boutons.
+- Un réglage pour ne pas colorer les petits ralentissements.
+- Pluie sur la carte plus réaliste, avec des gouttes « en verre » qui déforment la carte (désactivable dans Météo).
 - Carte OpenStreetMap 3D : la grosse mise à jour de l'original, avec sa carte gratuite en 3D (bâtiments, arbres, lampadaires) et ses itinéraires hors ligne.
 - Carte Mapbox en option : Réglages › Aspect de la carte › Source de la carte (styles Navigation ou Rues, avec votre jeton Mapbox).
 - Itinéraires Mapbox en option : avec un jeton Mapbox, « Itinéraires avec » Auto, TomTom ou Mapbox (Réglages › Clés et comptes) ; si l'un ne répond pas, l'autre prend le relais.
@@ -219,6 +225,11 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- L'itinéraire arrive et part de la rue de l'adresse, plus de la route la plus proche.
+- Android Auto garde le prochain virage dans sa barre quand une autre appli est ouverte.
+- Recalcul avec la carte téléchargée sur les routes que les itinéraires en ligne ne connaissent pas.
+- Bâtiments 3D : seuls ceux à l'écran sont dessinés (plus léger), plus clairs la nuit, et leurs ombres ne recouvrent plus l'itinéraire.
+- Voiture électrique : dénivelé lu dans les tuiles d'altitude en cache.
 - Cartes TomTom et OpenStreetMap : nouvelles couleurs de jour, de crépuscule et de nuit, bâtiments 3D sur TomTom, clair de lune et ombres comme sur Mapbox.
 - Carte de direction : la flèche « Puis » plus grande et réglée avec la taille de la flèche.
 - Flèche de rond-point : suit le tracé après la sortie.

@@ -260,6 +260,11 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
     /** The next speed limit on the route ahead (m/s) and how far to it (m), when it changes within about half a mile. */
     var nextLimit by mutableStateOf<Pair<Double, Double>?>(null)
+    /** The changes that come less than half a mile after [nextLimit], and after each other (at most two), the same way (#719). */
+    var laterLimits by mutableStateOf<List<Pair<Double, Double>>>(emptyList())
+    /** How far along the route the last of those is: shown once, they stay until they're passed. */
+    private var laterUpTo = -1.0
+    private var laterRoute: Route? = null
     var limitEstimated by mutableStateOf(false)
     private var limitOkAt = 0L
     private var limitOkPos: LL? = null
@@ -356,6 +361,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     var faster by mutableStateOf<FasterRoute?>(null)
     var liveAlts by mutableStateOf<List<LiveAlt>>(emptyList())
     var radar by mutableStateOf<List<RadarItem>>(emptyList())
+    /** At town speeds the hazard radar covers a shorter stretch, or the crossings pile up on it (#718). */
+    var radarNear by mutableStateOf(true)
     private var radarSig = 0
     private var bendsFor: Route? = null
     private var bends: List<Pair<Double, Int>> = emptyList()
@@ -500,7 +507,12 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private var tripGap = 25.0
 
     val route: Route? get() = routes.getOrNull(active)
-    val imperial: Boolean get() = prefs.s(PreferenceKeys.DISTANCE_UNIT, if (defaultUnits() == "imperial") "mi" else "km") == "mi"
+    val imperial: Boolean get() {
+        val u = prefs.s(PreferenceKeys.DISTANCE_UNIT, if (defaultUnits() == "imperial") "mi" else "km")
+        val yd = u == "yd"
+        if (Geo.yards != yd) Geo.yards = yd
+        return yd || u == "mi"
+    }
     /** 0 = all sound, 1 = alerts only, 2 = off. Falls back to the old on/off voice setting. */
     val soundMode: Int get() = prefs.i(PreferenceKeys.SOUND_MODE, if (prefs.b(PreferenceKeys.VOICE, true)) 0 else 2).coerceIn(0, 2)
     val voiceOn: Boolean get() = soundMode != 2
@@ -725,6 +737,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         NetHealth.appCtx = ctx.applicationContext
         BgLog.appCtx = ctx.applicationContext
         EuFuel.filesDir = ctx.filesDir
+        Elevation.dir = java.io.File(ctx.cacheDir, "dem")
         CarTrains.filesDir = ctx.filesDir   // (the car-train lines, for Avoid car trains)   // (Italy's fuel price list is kept on the device)
         // the language for directions (Settings > Sound & voice > Language): before the voice starts, so it starts in it
         try { L.set(prefs.s(PreferenceKeys.APP_LANG, "auto")) } catch (e: Exception) { }
@@ -4020,18 +4033,42 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         map.setTrack(shownTrack?.pts ?: emptyList())
     }
 
-    /** Where a route to [to] should end: for a house address, the nearest point on the street it's on (see Overpass.nearestOnStreet). */
+    /** The street [p] is on, from its address ("28 Acacia Avenue"), or null when it isn't an address. */
+    private fun streetName(p: Place): String? = Overpass.streetOf(p.name) ?: Overpass.streetOf(p.name.substringBefore(','))
+
+    /** Where a route to [to] should end: for a house address, the nearest point on the street it's on (see [StreetEnds]). */
     private fun streetTarget(to: Place): LL {
-        if (!hasOnline || to.web.startsWith("gpx:") || to.onStreet) return to.pos
-        val street = Overpass.streetOf(to.name) ?: Overpass.streetOf(to.name.substringBefore(',')) ?: return to.pos
+        if (to.web.startsWith("gpx:")) return to.pos
+        val street = streetName(to) ?: return to.pos
         val key = streetKey(to)
         streetFound[key]?.let { return it }
-        if (!try { online() } catch (e: Exception) { false }) return to.pos
-        val p = Overpass.nearestOnStreet(to.pos, street) ?: return to.pos
-        val out = if (Geo.dist(p, to.pos) < 150.0) p else to.pos
+        val map = StreetEnds.around(ctx, to.pos)
+        val own = map?.let { StreetEnds.on(to.pos, street, it.named) }
+        val out = when {
+            // (an entrance TomTom gave is kept when it is on the right street: it knows which side of the house the door is)
+            own != null -> if (to.onStreet && own.metres < 25.0) to.pos else own.at
+            to.onStreet -> to.pos
+            // not in the map's tiles under that name: OpenStreetMap is asked, as before
+            hasOnline && (try { online() } catch (e: Exception) { false }) -> Overpass.nearestOnStreet(to.pos, street, 400) ?: return to.pos
+            map == null -> return to.pos
+            else -> to.pos
+        }
         if (streetFound.size > 200) streetFound.clear()
         streetFound[key] = out
         return out
+    }
+
+    /**
+     * Where a trip from [from] should start: at a place whose address is known (home, work, your places, somewhere you've just been), on
+     * the street it's on, not the road behind it. Only while standing or creeping off a drive; otherwise the road you're on is the one.
+     */
+    private fun streetStart(from: LL): LL {
+        val f = fix ?: return from
+        if (f.speed > 4.0 || Geo.dist(f.pos, from) > 30.0) return from
+        val at = (listOfNotNull(places.slot("home"), places.slot("work")) + places.customs().map { it.place } + places.recents()).filter { Geo.dist(it.pos, from) < 80.0 && streetName(it) != null }
+            .minByOrNull { Geo.dist(it.pos, from) } ?: return from
+        val map = StreetEnds.around(ctx, from) ?: return from
+        return StreetEnds.start(from, streetName(at) ?: return from, map.named, map.roads) ?: from
     }
     /** Street points already looked up (by address), so picking one again, or one looked up while the results showed, is instant. */
     private val streetFound = java.util.concurrent.ConcurrentHashMap<String, LL>()
@@ -4043,8 +4080,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
      */
     private fun prefetchStreets(list: List<Place>) {
         streetPrefetch?.cancel()
-        val todo = list.filter { !it.onStreet && it.addressKey.isNotEmpty() && !it.web.startsWith("gpx:") && !streetFound.containsKey(streetKey(it)) }.take(2)
-        if (todo.isEmpty() || !hasOnline) return
+        val todo = list.filter { it.addressKey.isNotEmpty() && !it.web.startsWith("gpx:") && !streetFound.containsKey(streetKey(it)) }.take(2)
+        if (todo.isEmpty()) return
         streetPrefetch = scope.launch(Dispatchers.IO) {
             delay(700)
             for (p in todo) { if (coroutineContext[Job]?.isActive == false) break; try { streetTarget(p) } catch (e: Exception) { } }
@@ -4094,7 +4131,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         // (whatever an earlier trip was asking or fetching ends with it)
         roadAsk?.answer?.complete(false); roadGet?.stop = true
         if (!hasOnline && !OfflineRouter.installed(ctx) && !roadsFor(listOfNotNull(fix?.pos ?: map.center(), to.pos))) { cantPlan(); return }
-        val from = demoStart?.pos ?: fix?.pos ?: map.center() ?: return
+        val here = demoStart?.pos ?: fix?.pos ?: map.center() ?: return
         if (fix == null && demoStart == null) toast(L.t("No GPS fix yet: routing from the map centre. Use the demo drive to simulate."), 5000)
         busy = true
         // (a second destination picked while the first is still being planned: only the newest is shown, whichever answer comes last)
@@ -4108,8 +4145,16 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 // it's slow, the route goes to the address as found and the lookup finishes by itself in the background)
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 val look = scope.async(Dispatchers.IO) { try { streetTarget(to) } catch (e: Exception) { to.pos } }
-                // (usually already looked up while the search results showed; 1.5 s at most otherwise)
-                val target = kotlinx.coroutines.withTimeoutOrNull(1500L) { look.await() } ?: to.pos
+                val lookFrom = scope.async(Dispatchers.IO) { try { streetStart(here) } catch (e: Exception) { here } }
+                val stops0 = via
+                val lookVia = scope.async(Dispatchers.IO) { stops0.map { v -> val at = try { streetTarget(v) } catch (e: Exception) { v.pos }; if (at == v.pos) v else v.copy(pos = at) } }
+                // (usually already looked up while the search results showed, or on the device; 2.5 s at most for all of it otherwise)
+                val until = t0 + 2500L
+                suspend fun <T> soon(d: kotlinx.coroutines.Deferred<T>): T? = if (d.isCompleted) d.await() else
+                    kotlinx.coroutines.withTimeoutOrNull((until - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1L)) { d.await() }
+                val target = soon(look) ?: to.pos
+                val from = soon(lookFrom) ?: here
+                soon(lookVia)?.let { if (it != stops0 && plan == planGen && via === stops0) via = it }
                 val t1 = android.os.SystemClock.elapsedRealtime()
                 var rs = withContext(Dispatchers.IO) {
                     // no key and not in a downloaded area: the roads this trip needs, from the app's own storage
@@ -4130,7 +4175,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 if (plan != planGen) return@launch
                 if (rs.isEmpty()) throw IllegalStateException("No route found")
                 val t2 = android.os.SystemClock.elapsedRealtime()
-                lastPlanTiming = String.format(java.util.Locale.US, "street %.1f s, routes %.1f s%s", (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, if (to.onStreet) " (entrance given)" else "")
+                lastPlanTiming = String.format(java.util.Locale.US, "street %.1f s, routes %.1f s%s", (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (if (to.onStreet) " (entrance given)" else "") + (if (target != to.pos) ", end moved ${Geo.dist(target, to.pos).toInt()} m to its street" else "") + (if (from != here) ", start moved ${Geo.dist(from, here).toInt()} m to its street" else ""))
                 // one of your own saved routes fits this trip (#321): planned through points along it, and put first
                 val myMode = prefs.s(PreferenceKeys.MY_ROUTES, "offer")
                 val mineRs = if (usedOffline || keepVia || fromTrack || via.isNotEmpty() || myMode == "off") emptyList()
@@ -4504,18 +4549,33 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         reroute()
     }
 
+    /** How far from [from] the first of [rs] begins, in metres (null: no route). */
+    private fun startGap(from: LL, rs: List<Route>): Double? = rs.firstOrNull()?.pts?.firstOrNull()?.let { Geo.dist(from, it) }
+
     /**
      * A new route from [from] for rerouting. Returns the routes, and whether they came from the downloaded map.
      */
-    private suspend fun fetchReroute(from: LL, to: LL, viaPts: List<LL>, hd: Double): Pair<List<Route>, Boolean> = withContext(Dispatchers.IO) {
+    private suspend fun fetchReroute(from0: LL, to: LL, viaPts: List<LL>, hd0: Double): Pair<List<Route>, Boolean> = withContext(Dispatchers.IO) {
+        // (still on the drive: the new route starts on the house's own street too)
+        val from = try { streetStart(from0) } catch (e: Exception) { from0 }
+        val hd = if (from == from0) hd0 else -1.0
         // (Prefer main roads: a reroute asks for the other ways too and keeps to main roads like a new route does; asking for the
         // quickest alone sent you back through the side streets as soon as you missed a turn, #402)
         val alts = prefs.b(PreferenceKeys.PREFER_MAIN_ROADS, false) && viaPts.isEmpty()
         roadReroute(from, to, viaPts, hd)?.let { return@withContext it to true }
         val haveOffline = OfflineRouter.installed(ctx)
         if (haveOffline && (!hasOnline || !online())) return@withContext offlineRoutes(from, to, viaPts, hd) to true
-        try { mainRoadsFirst(netRoutes(from, to, alts, 0L, viaPts, hd, true)).take(1) to false }
-        catch (e: Exception) {
+        try {
+            val online = mainRoadsFirst(netRoutes(from, to, alts, 0L, viaPts, hd, true)).take(1)
+            // (on a road the online routes don't know, each new route began on some other road they do know, hundreds of metres from
+            // the car, and it re-planned over and over: the downloaded map's route is used while it has the road you're on)
+            val off = startGap(from, online)
+            if (haveOffline && NavigationPolicy.startsElsewhere(off, fix?.speed ?: 0.0)) {
+                val own = try { offlineRoutes(from, to, viaPts, hd) } catch (e: Exception) { emptyList() }
+                if (NavigationPolicy.knowsTheRoad(off, startGap(from, own))) return@withContext own to true
+            }
+            online to false
+        } catch (e: Exception) {
             if (haveOffline && NavigationFallbackPolicy.shouldUseOffline(e)) offlineRoutes(from, to, viaPts, hd) to true else throw e
         }
     }
@@ -4664,7 +4724,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         turnArrowKey = -1; map.setTurnArrow(emptyList())
         clearLiveAlts(); liveSaid.clear(); radar = emptyList(); radarSig = 0; bendsFor = null; bends = emptyList()
         flushRoads()
-        sessionAvoid.clear(); closuresAvoided.clear(); altListOpen = false; nextLimit = null; map.setSpeedChange(null, null); osmLim = emptyList(); osmLimRoute = null; osmLimFrom = -1.0; osmLimTo = -1.0; routeZones = emptyList(); avgInfo = null; avgIn = null; avgInId = 0L; avgInRoute = null; servicesAhead = emptyList(); barEvents = emptyList()
+        sessionAvoid.clear(); closuresAvoided.clear(); altListOpen = false; nextLimit = null; map.clearSpeedChanges(); osmLim = emptyList(); osmLimRoute = null; osmLimFrom = -1.0; osmLimTo = -1.0; routeZones = emptyList(); avgInfo = null; avgIn = null; avgInId = 0L; avgInRoute = null; servicesAhead = emptyList(); barEvents = emptyList()
         rawServices = emptyList(); servicesFor = null; rawHz = emptyList(); rawAvg = emptyList(); hzWinRoute = null; hzWinEnd = -1.0; avgWinRoute = null; avgWinEnd = -1.0; avgCacheFor = null
         placed = null; placedSig = 0; avgAlerted.clear(); hzAlerted.clear(); zoneAlerted.clear(); stopsEditor = false
         map.setVias(emptyList()); chargeVias = emptyList()
@@ -4822,7 +4882,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     private fun hideLimits() {
         if (speedLimit != null || limitEstimated) { speedLimit = null; limitEstimated = false }
         if (nextLimit != null) nextLimit = null
-        if (limitSignOnMap) { limitSignOnMap = false; map.setSpeedChange(null, null) }
+        if (limitSignOnMap) { limitSignOnMap = false; map.clearSpeedChanges() }
         routeLimitShown = false
     }
     private var limitSignOnMap = true
@@ -4979,7 +5039,9 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         val curMs = hit?.ms ?: speedLimit
         // about 15 seconds ahead at the speed you're doing (at least 250 m, at most 800 m): it came up to 45 s early in town
         // (desko1973 #319). A little more once showing, so it doesn't come and go as you slow down
-        val ahead = (max(p.speed, 0.0) * 15.0).coerceIn(250.0, 800.0) * (if (nextLimit != null) 1.3 else 1.0)
+        // (those already shown together stay up: passing the first one mustn't hide the others until they're near enough again)
+        val ahead = max((max(p.speed, 0.0) * 15.0).coerceIn(250.0, 800.0) * (if (nextLimit != null) 1.3 else 1.0),
+            if (laterRoute === r && nextLimit != null) min(laterUpTo - at + 20.0, RouteLimitsAhead.TOGETHER * 3) else 0.0)
         var nx: Pair<Double, Double>? = null
         for (sc in secs) {
             if (sc.off <= at || sc.off - at > ahead) continue
@@ -4997,7 +5059,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // waiting for the next look-up (with a key, TomTom's limit for the road is looked up instead, as it knows more)
             val o = osm.firstOrNull { at >= it.off && at < it.end }
             if (o != null) {
-                showNextLimit(r, at, nx)
+                showNextLimit(r, at, nx, secs, osm)
                 routeLimitAt = System.currentTimeMillis()
                 // (not marked as the route's own: where these stop, the limit stays up until the look-up says what comes next)
                 routeLimitShown = false
@@ -5011,10 +5073,10 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         if (hit == null) {
             // #283: a gap in the route's speed-limit sections must not leave the last section's limit showing as if it still applied.
             clearRouteLimitIfNeeded()
-            showNextLimit(r, at, nx)
+            showNextLimit(r, at, nx, secs, osm)
             return
         }
-        showNextLimit(r, at, nx)
+        showNextLimit(r, at, nx, secs, osm)
         routeLimitAt = System.currentTimeMillis(); routeLimitShown = true
         pendHits = 0; pendLimit = -2.0
         // fork FR : les limitations de l'itinéraire passent parfois à la valeur suivante trop tôt (sortie d'agglomération). Si la
@@ -5114,20 +5176,28 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         return osmLim
     }
 
-    /** Shows (or clears) the next speed limit change [nx] (m/s to metres ahead of [at]) by the limit sign and on the map. */
-    private fun showNextLimit(r: Route, at: Double, nx: Pair<Double, Double>?) {
+    /** Shows (or clears) the next speed limit change [nx] (m/s to metres ahead of [at]), and any close behind it, by the limit sign and on the map. */
+    private fun showNextLimit(r: Route, at: Double, nx: Pair<Double, Double>?, secs: List<LimitSec>, osm: List<LimitSec>) {
         val shown = nextLimit
-        if (nx == null) {
-            if (shown != null) nextLimit = null
-            map.setSpeedChange(null, null)
-        } else {
-            if (shown == null || kotlin.math.abs(shown.first - nx.first) > 0.1 || kotlin.math.abs(shown.second - nx.second) > 15.0) nextLimit = nx
-            val targetOff = (at + nx.second).coerceIn(0.0, r.len)
-            val point = routePointAt(r, targetOff)
-            val value = kotlin.math.round(nx.first * (if (imperial) 2.23694 else 3.6)).toInt().toString()
+        if (nx == null || !prefs.b(PreferenceKeys.NEXT_LIMIT, true)) {
             // (Settings › Alerts › Upcoming speed limits switches the sign on the map off along with the one by the speedometer)
-            if (prefs.b(PreferenceKeys.NEXT_LIMIT, true)) map.setSpeedChange(point, value, limitSignStyle, routePointAt(r, (targetOff - RouteLimitsAhead.LIGHT_GAP).coerceAtLeast(0.0))) else map.setSpeedChange(null, null)
+            if (nx == null) { if (shown != null) nextLimit = null } else if (shown == null || abs(shown.first - nx.first) > 0.1 || abs(shown.second - nx.second) > 15.0) nextLimit = nx
+            if (laterLimits.isNotEmpty()) laterLimits = emptyList()
+            laterUpTo = -1.0
+            map.clearSpeedChanges()
+            return
         }
+        val later = RouteLimitsAhead.following(secs, osm, at, nx)
+        laterRoute = r; laterUpTo = if (later.isNotEmpty()) at + later.last().second else if (laterUpTo > at) laterUpTo else -1.0
+        val was = laterLimits
+        if (shown == null || abs(shown.first - nx.first) > 0.1 || abs(shown.second - nx.second) > 15.0 ||
+            was.size != later.size || later.indices.any { abs(was[it].first - later[it].first) > 0.1 }) { nextLimit = nx; laterLimits = later }
+        val k = if (imperial) 2.23694 else 3.6
+        fun sign(n: Pair<Double, Double>): MapBinding.LimitAt? {
+            val off = (at + n.second).coerceIn(0.0, r.len)
+            return MapBinding.LimitAt(routePointAt(r, off) ?: return null, Math.round(n.first * k).toString(), routePointAt(r, (off - RouteLimitsAhead.LIGHT_GAP).coerceAtLeast(0.0)))
+        }
+        map.setSpeedChanges(listOfNotNull(sign(nx)) + later.mapNotNull { sign(it) }, limitSignStyle)
     }
 
     /** Finds the exact map coordinate at a distance along the route. */
@@ -6771,7 +6841,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         }
         if (onR) curProg = guideProg
         if (onR && newFix) try { applyRouteLimit(r, guideProg, p) } catch (e: Exception) { }
-        else if (!onR && nextLimit != null) { nextLimit = null; map.setSpeedChange(null, null) }
+        else if (!onR && nextLimit != null) { nextLimit = null; map.clearSpeedChanges() }
         updateGuidance(guideProg, onR && android.os.SystemClock.elapsedRealtime() - gFullAt < 1500L)
         syncPulse()
     }
@@ -8430,6 +8500,8 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 val rs = withContext(Dispatchers.IO) { netRoutes(f.pos, d.pos, true, 0L, viaPts, -1.0, false) }
                 if (route !== cur) return@launch
                 if (rs.size < 2) return@launch
+                // (you're on a road these routes don't know: they begin somewhere else, so there's nothing to switch to)
+                if (NavigationPolicy.startsElsewhere(startGap(f.pos, rs), f.speed)) return@launch
                 // how much of each candidate runs along the road we are already following
                 fun overlap(r: Route): Double {
                     val s = r.pts.filterIndexed { i, _ -> i % 10 == 0 }
@@ -9320,13 +9392,14 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
         map.setTurnArrow(pts)
     }
 
-    /** The hazard radar: everything in the next two miles, nearest first. Only republished when what you would see changes. */
+    /** The hazard radar: everything in the next two miles (1 km or half a mile at town speeds), nearest first. Only republished when what you would see changes. */
     private fun updateRadar(r: Route, progress: Double, pl: Placed) {
         if (bendsFor !== r) {
             bendsFor = r; bends = emptyList()
             scope.launch { val b = withContext(Dispatchers.Default) { try { routeBends(r) } catch (e: Exception) { emptyList() } }; if (bendsFor === r) bends = b }
         }
-        val reach = 3219.0
+        radarNear = RouteExtras.nearRadar(radarNear, fix?.speed ?: 0.0)
+        val reach = RouteExtras.radarReach(radarNear, imperial)
         val out = ArrayList<RadarItem>()
         fun add(kind: String, off: Double, label: String) { val d = off - progress; if (d in -5.0..reach) out += RadarItem(kind, max(0.0, d), label) }
         if (camerasOn()) for ((_, off) in routeCams) add("camera", off, "Radar")
@@ -9789,24 +9862,26 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     @Volatile private var evPlanGen = 0
     @Volatile private var evHeightsTriedAt = 0L
 
-    /** Starts working out [r]'s battery use, once per route (again once the temperature is known), off the main thread (the heights come from the internet). */
+    /** Starts working out [r]'s battery use, once per route (again once the temperature is known), off the main thread (the heights come from elevation tiles, fetched when online). */
     private fun evPlanStart(r: Route): kotlinx.coroutines.Deferred<DoubleArray?> {
         // (a plan still being worked out is reused; only a finished one that lacked the temperature is done again)
         // (a finished plan that has no heights, because the lookup failed, is tried again once a minute while there's a connection)
-        val noHeights = { r.len > 3000.0 && evHeightsOf?.first !== r && System.currentTimeMillis() - evHeightsTriedAt > 60_000L && online() && prefs.b(PreferenceKeys.RAIN_EFFECTS, DeviceClass.strong()) }
+        val noHeights = { r.len > 3000.0 && evHeightsOf?.first !== r && System.currentTimeMillis() - evHeightsTriedAt > 60_000L && online() }
         evJob?.takeIf { evPlanFor === r && (it.isActive || ((evPlanHadTemp || Weather.shared == null) && !noHeights())) }?.let { return it }
         if (evPlanFor !== r) { evPlanFor = r; evCum = null; evPlanHadTemp = false }
         val gen = ++evPlanGen
         val job = scope.async(Dispatchers.Default) {
             try {
                 val p = EvModel.params(prefs.s(PreferenceKeys.EV_SAMPLES, ""), evKwhPerKm(), evBatteryKwh())
-                // (under 3 km hills make no difference to speak of, so no lookup; offline, or with Live weather off, there are none either)
+                // (under 3 km hills make no difference to speak of, so no lookup)
                 val have = evHeightsOf?.takeIf { it.first === r }
-                val h = if (have != null) have.second else if (r.len > 3000.0 && online() && prefs.b(PreferenceKeys.RAIN_EFFECTS, DeviceClass.strong())) {
-                    evHeightsTriedAt = System.currentTimeMillis()
+                val h = if (have != null) have.second else if (r.len > 3000.0) {
+                    // (offline, only elevation tiles already kept on the device are used)
+                    val fetch = online()
+                    if (fetch) evHeightsTriedAt = System.currentTimeMillis()
                     // (only heights that came back are kept; a failure is tried again later)
-                    withContext(Dispatchers.IO) { EvModel.heights(EvModel.samplePoints(r.pts, r.cum, evLen(r))) }
-                        ?.also { if (evPlanFor === r) evHeightsOf = r to it }
+                    withContext(Dispatchers.IO) { EvModel.heights(EvModel.samplePoints(r.pts, r.cum, evLen(r)), fetch) }
+                        ?.also { if (evPlanFor === r) evHeightsOf = r to it; MapLibreEngine.hillsUsed = true }   // (their credit then shows in Data and credits)
                 } else null
                 val temp = Weather.shared?.tempC
                 val e = EvModel.plan(r.cum, r.segmentTimes, evLen(r), r.time, h, temp, p)

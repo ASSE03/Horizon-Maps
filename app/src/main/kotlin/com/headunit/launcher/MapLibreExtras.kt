@@ -14,6 +14,22 @@ object MapExtras {
     /** The badge pictures the map is given ([MapLibreEngine] draws them): blue for motorways, green for main roads, white for the rest. */
     const val SHIELD_BLUE = "hn-shield-blue"; const val SHIELD_GREEN = "hn-shield-green"; const val SHIELD_WHITE = "hn-shield-white"
 
+    const val ONEWAY = "oneway"
+    fun onewayIcon(dark: Boolean) = if (dark) "oneway-night" else "oneway-day"
+
+    /**
+     * Arrows along one-way streets, close in only. Not on motorways and trunk roads (always one-way there), slip roads, tunnels or
+     * service roads. They give way to names and icons, and never push one out.
+     */
+    fun onewayLayer(source: String, dark: Boolean): JSONObject = JSONObject("""{"id":"$ONEWAY","type":"symbol","source":"$source",
+        "source-layer":"transportation","minzoom":15.7,
+        "filter":["all",["match",["get","oneway"],[1,-1],true,false],["match",["get","class"],["minor","tertiary","secondary","primary"],true,false],
+          ["!=",["get","ramp"],1],["!=",["get","brunnel"],"tunnel"]],
+        "layout":{"symbol-placement":"line","symbol-spacing":["interpolate",["linear"],["zoom"],16,90,18,150],
+          "icon-image":"${onewayIcon(dark)}","icon-size":["interpolate",["linear"],["zoom"],15.7,0.55,18,1.15],
+          "icon-rotate":["case",["==",["get","oneway"],-1],180,0],"icon-rotation-alignment":"map","icon-pitch-alignment":"map",
+          "icon-allow-overlap":false,"icon-ignore-placement":true,"icon-padding":0},"paint":{}}""")
+
     private fun a(vararg v: Any): JSONArray = JSONArray().apply { v.forEach { put(it) } }
 
     /**
@@ -123,6 +139,15 @@ object MapExtras {
     fun poiIconNames(dark: Boolean): List<String> { val d = if (dark) "d" else "l"
         return POI_KINDS.flatMap { (k, l) -> l.map { "hzp|$d|$k|$it" } } + POI_OTHER.map { "hzp|$d|other|$it" } }
 
+    /**
+     * The places from zoom 13 ("poi-r1") as five layers, least important first: the map gives room to its topmost layer first, so where two
+     * would overlap the one that matters more to a driver stays. (One layer sorted by importance did the same, but then MapLibre draws
+     * every single label on its own: in central London, tilted, that was three quarters of all the map's work.)
+     */
+    fun poiLayers(l: JSONObject, dark: Boolean): List<JSONObject> = POI_STEPS.map { (id, from) ->
+        JSONObject(l.toString()).put("id", id).put("minzoom", from).also { restylePoi(it, dark) } }
+    private val POI_STEPS = listOf("poi-r1" to 16.0, "poi-r1-15" to 15.0, "poi-r1-park" to 15.0, "poi-r1-14" to 14.0, "poi-r1-fuel" to 13.0)
+
     fun restylePoi(l: JSONObject, dark: Boolean) {
         val lay = l.optJSONObject("layout") ?: return
         if (lay.opt("icon-image") == null) return
@@ -139,16 +164,19 @@ object MapExtras {
         // (only places with a name, as Mapbox's, so unnamed spots don't crowd the map; car parks from zoom 16, and with Settings ›
         // Car parks on, every car park, named or not, from zoom 15). Two layers: what's worth showing before you're right on top of it, and
         // the rest, which is left out while the map is tilted for driving
-        val rest = l.optString("id") == "poi-r7"
         val own = a("any", a("==", cls, "parking"), a("==", cls, "fuel"))
-        val close = a("all", a("!", own), a("==", fromZoom(), CLOSE))
         val f = a("all", a("match", a("geometry-type"), a("MultiPoint", "Point"), true, false), a("!", a("in", a("coalesce", a("get", "subclass"), ""), a("literal", JSONArray(NEVER)))),
-            if (rest) close else a("!", close))
+            when (l.optString("id")) {
+                "poi-r7" -> a("all", a("!", own), a("==", fromZoom(), CLOSE))
+                "poi-r1-fuel" -> a("==", cls, "fuel")
+                "poi-r1-park" -> a("==", cls, "parking")
+                "poi-r1-14" -> a("all", a("!", own), a("==", fromZoom(), 14))
+                "poi-r1-15" -> a("all", a("!", own), a("==", fromZoom(), 15))
+                else -> a("all", a("!", own), a("==", fromZoom(), 16))
+            })
         poiBase[l.optString("id")] = f
-        // (where two would overlap, the one that matters more to a driver stays)
-        // (and room round each, more the further out you are, so a city centre isn't wall to wall icons)
+        // (room round each, more the further out you are, so a city centre isn't wall to wall icons)
         lay.put("icon-padding", a("interpolate", a("linear"), a("zoom"), 13, 4, 15, 16, 17, 12, 19, 3))
-        lay.put("symbol-sort-key", a("+", a("case", a("==", cls, "fuel"), 0, a("==", cls, "parking"), 1450, a("*", 100, fromZoom())), a("min", 99, a("coalesce", a("get", "rank"), 99))))
         l.put("filter", poiFilter(f, parkingAll, fuelAll, evAll))
         val paint = l.optJSONObject("paint") ?: JSONObject().also { l.put("paint", it) }
         paint.put("text-color", col).put("text-halo-color", if (dark) "#1C2130" else "#FFFFFF").put("text-halo-width", 1.4)
@@ -265,19 +293,34 @@ object MapExtras {
     }
 
     /**
+     * A road's colour from how fast it's moving, as a share of its usual clear-road speed. [heavy] (Settings > Only show heavier
+     * traffic): a road counts as slow, and as queuing, at lower speeds, so waiting at lights in a town isn't coloured in (#722).
+     */
+    fun trafficColour(heavy: Boolean): JSONArray {
+        val level = a("coalesce", a("get", "traffic_level"), 1)
+        return a("case", a("==", a("get", "road_closure"), true), "#8E1C1C",
+            if (heavy) a("step", level, "#8E1C1C", 0.1, "#E03A32", 0.25, "#F39A1E", SLOW_HEAVY, "#2FB55A")
+            else a("step", level, "#8E1C1C", 0.15, "#E03A32", 0.4, "#F39A1E", SLOW, "#2FB55A"))
+    }
+    private const val SLOW = 0.75
+    private const val SLOW_HEAVY = 0.5
+
+    /** Which roads are drawn with free-flowing traffic left out: the slow ones and the closed ones. */
+    fun trafficShown(heavy: Boolean): String =
+        a("any", a("==", a("get", "road_closure"), true), a("<", a("coalesce", a("get", "traffic_level"), 1), if (heavy) SLOW_HEAVY else SLOW)).toString()
+
+    /**
      * The traffic colours: a line along each side of the road (on the side traffic drives, where TomTom gives each direction its own
      * line), green flowing, orange slow, red queuing, dark red stopped or closed. From zoom 9; a little see-through.
      */
     fun trafficLayer(): JSONObject {
-        val level = a("coalesce", a("get", "traffic_level"), 1)
         val oneSide = a("==", a("get", "traffic_road_coverage"), "one_side")
         val side = a("case", a("==", a("get", "left_hand_traffic"), true), -1, 1)
         fun off(px: Double) = a("case", oneSide, a("*", side, px), 0)
         return JSONObject().put("id", "traffic").put("type", "line").put("source", TRAFFIC).put("source-layer", "Traffic flow").put("minzoom", 9)
             .put("layout", JSONObject().put("line-join", "round").put("line-cap", "round"))
             .put("paint", JSONObject()
-                .put("line-color", a("case", a("==", a("get", "road_closure"), true), "#8E1C1C",
-                    a("step", level, "#8E1C1C", 0.15, "#E03A32", 0.4, "#F39A1E", 0.75, "#2FB55A")))
+                .put("line-color", trafficColour(false))
                 .put("line-width", a("interpolate", a("exponential", 1.5), a("zoom"), 9, 1.0, 13, 2.2, 16, 4.0, 19, 8.0))
                 .put("line-offset", a("interpolate", a("exponential", 1.5), a("zoom"), 9, off(0.8), 13, off(2.0), 16, off(5.0), 19, off(14.0)))
                 .put("line-opacity", 0.85))

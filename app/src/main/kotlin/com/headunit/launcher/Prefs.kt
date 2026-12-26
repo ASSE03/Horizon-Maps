@@ -45,6 +45,7 @@ internal object PreferenceKeys {
     const val RAIN_EFFECTS = "rainfx"
     /** Settings > Weather: which kinds of weather are shown on the map (with live weather on). */
     const val WX_RAIN = "wxrain"
+    const val GLASS_RAIN = "glassrain"
     const val WX_SNOW = "wxsnow"
     const val WX_FOG = "wxfog"
     const val MAP_FPS = "mapfps"
@@ -562,6 +563,7 @@ internal object PreferenceKeys {
     const val CAR_ROAD_NAME_SIZE = "carroadnamesize"
     const val CAR_MODEL = "carmodel"
     const val TRAFFIC_GREEN = "trafficgreen"
+    const val TRAFFIC_HEAVY = "trafficheavy"
     /** Where the traffic colours come from: "tomtom", or "horizon" (our own, being tested; not in the Google Play edition). */
     const val TRAFFIC_FROM = "trafficfrom"
     const val STOP_SIGNS = "stopsigns"

@@ -572,11 +572,12 @@ private fun WeatherSection(prefs: Prefs) {
         // (the key is still "rainfx": switching it on is what fetches the weather where you are, every 10 minutes)
         SToggle(prefs, "Météo en direct", PreferenceKeys.RAIN_EFFECTS, com.headunit.launcher.DeviceClass.strong(), "Vérifie la météo là où vous êtes toutes les 10 minutes, pour tout ce qui suit")
         if (live) {
-            SToggle(prefs, "Pluie sur la carte", PreferenceKeys.WX_RAIN, true, "De la pluie qui tombe sur la carte, plus forte lors d'une averse ou d'un orage")
-            SToggle(prefs, "Neige sur la carte", PreferenceKeys.WX_SNOW, true, "De la neige qui tombe sur la carte")
-            SToggle(prefs, "Brouillard et brume sur la carte", PreferenceKeys.WX_FOG, true, "Un voile pâle sur la carte et une brume épaisse par brouillard. Désactivé, cela s'affiche comme un simple jour couvert")
-            SToggle(prefs, "Brume vers l'horizon", PreferenceKeys.SKYWEATHER, true, "Le ciel selon la météo : gris par temps couvert, plus épais sous la pluie")
-            SToggle(prefs, "Conseils météo", PreferenceKeys.WXADVICE, true, "Une note discrète par forte pluie, neige, brouillard ou verglas quand vous êtes proche de la limite")
+            SToggle(prefs, L.t("Rain on the map"), PreferenceKeys.WX_RAIN, true, L.t("Rain falling on the map, heavier in a downpour or storm"))
+            if (prefs.b(PreferenceKeys.WX_RAIN, true)) SToggle(prefs, L.t("Glassy raindrops"), PreferenceKeys.GLASS_RAIN, com.headunit.launcher.DeviceClass.quick(), L.t("Each drop bends the map behind it, like real water. More work to draw: turn it off if the map gets jerky in the rain"))
+            SToggle(prefs, L.t("Snow on the map"), PreferenceKeys.WX_SNOW, true, L.t("Snow falling on the map"))
+            SToggle(prefs, L.t("Fog and mist on the map"), PreferenceKeys.WX_FOG, true, L.t("A pale wash over the map and a thick haze in fog or mist. Off shows those as a plain overcast day"))
+            SToggle(prefs, L.t("Haze towards the horizon"), PreferenceKeys.SKYWEATHER, true, L.t("The sky to match the weather: grey when overcast, thicker in rain"))
+            SToggle(prefs, L.t("Weather advice"), PreferenceKeys.WXADVICE, true, L.t("A quiet note in heavy rain, snow, fog or ice when you're near the limit"))
         }
     }
     SGroup(L.t("Forecasts and radar")) {
@@ -609,6 +610,7 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Only show traffic on your route while navigating"), "routetrafficonly", false, L.t("Off shows traffic on the roads around you too, as Google Maps does"))
         // (with our own traffic moving roads are always green: with no colour, a road is one we know nothing about)
         if (!com.headunit.launcher.HorizonTraffic.on(prefs)) SToggle(prefs, L.t("Light traffic in green"), PreferenceKeys.TRAFFIC_GREEN, false, L.t("Free-flowing main roads shown green, as well as slow traffic in amber and red"))
+        if (!com.headunit.launcher.HorizonTraffic.on(prefs)) SToggle(prefs, L.t("Only show heavier traffic"), PreferenceKeys.TRAFFIC_HEAVY, false, L.t("Leaves out light slowing on the map, such as waiting at traffic lights. Your route line stays the same"))
         SToggle(prefs, L.t("Blend traffic colours"), PreferenceKeys.BLEND_TRAFFIC, true, L.t("On your route line and the trip card's route bar, the traffic colours run into each other instead of changing in steps"))
     }
     SGroup(L.t("On your route")) {
@@ -921,10 +923,10 @@ private fun GuidanceSection(prefs: Prefs, engine: NavEngine) {
             listOf("lit" to "Voie éclairée", "closeup" to "Vue rapprochée", "sign" to "Panneau"), prefs.s(PreferenceKeys.LANE_MAP_STYLE, "lit"), { id, c -> lanePicture(id, c) },
         ) { prefs.put(PreferenceKeys.LANE_MAP_STYLE, it) }
     }
-    SGroup("Carte de trajet") {
-        SToggle(prefs, "Barre d'itinéraire sur la carte de trajet", "routebar", true, "Trafic, radars, aires et étapes, avec votre progression")
-        SToggle(prefs, "Carte de la prochaine aire", "servicescard", true)
-        SToggle(prefs, "Radar des dangers", "hazardradar", false, (if (mi) "Les 2 prochains miles" else "Les 3 prochains km") + " : virages, passages, écoles, ralentisseurs, radars et contrôles")
+    SGroup(L.t("Trip card")) {
+        SToggle(prefs, L.t("Route bar on the trip card"), "routebar", true, L.t("Traffic, cameras, services and stops, with your progress"))
+        SToggle(prefs, L.t("Next services card"), "servicescard", true)
+        SToggle(prefs, L.t("Hazard radar"), "hazardradar", false, (if (mi) L.t("The next 2 miles") else L.t("The next 3 km")) + L.t(": bends, crossings, schools, bumps, cameras and checks") + ". " + L.t("Shorter at town speeds"))
     }
     SGroup(L.t("On an upright screen"), footer = L.t("The trip sheet is kept slim to leave the map clear: pull it up for the rest. These keep parts of it showing all the time.")) {
         SToggle(prefs, L.t("Full-size route bar"), PreferenceKeys.SHEET_BAR_FULL, false)
@@ -1865,7 +1867,7 @@ private fun PerformanceSection(prefs: Prefs) {
 @Composable
 private fun BasicsSection(prefs: Prefs, engine: NavEngine) {
     SGroup("Unités") {
-        SChoice("Distance et vitesse", listOf("mi" to "Miles", "km" to "Kilomètres"), if (engine.imperial) "mi" else "km") { prefs.put(PreferenceKeys.DISTANCE_UNIT, it) }
+        SChoice("Distance et vitesse", listOf("mi" to "Miles", "yd" to "Miles et yards", "km" to "Kilomètres"), if (!engine.imperial) "km" else if (Geo.yards) "yd" else "mi") { prefs.put(PreferenceKeys.DISTANCE_UNIT, it) }
         SChoice("Horloge", listOf("auto" to "Automatique", "24" to "24 h", "12" to "12 h"), prefs.s(PreferenceKeys.CLOCK, "auto"),
             "Automatique suit le réglage 12 / 24 h du téléphone ou de l'autoradio") { prefs.put(PreferenceKeys.CLOCK, it) }
         SChoice("Température", listOf("C" to "°C", "F" to "°F"), if (isImperial(prefs)) "F" else "C") { prefs.put(PreferenceKeys.TEMPERATURE_UNIT, it) }
