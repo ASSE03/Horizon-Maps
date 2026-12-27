@@ -5555,7 +5555,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
                 if (ahead != null) {
                     val along = alongPath(ahead, c, 30.0)
                     if (along != null) {
-                        if (along <= warnAt && along < bestD && camFacesUs(c, p.heading)) { best = c; bestD = along }
+                        if (along <= warnAt && along < bestD && camFacesUs(c, p.heading, along, p.speed)) { best = c; bestD = along }
                         continue
                     }
                     // la route est connue jusque-là et le radar n'est pas dessus : il est sur une autre route

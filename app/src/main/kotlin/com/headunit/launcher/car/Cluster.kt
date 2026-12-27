@@ -125,7 +125,7 @@ class ClusterSurface(private val carContext: CarContext) : SurfaceCallback {
             // (placed again once it has its size, so the bottom setting keeps it just inside the display)
             card.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) main.post { placeCard() } }
             // Fork FR : la limitation, en petit en bas à gauche (rond blanc cerclé de rouge, rouge pâle quand vous la dépassez)
-            val lim = android.widget.TextView(ctx).apply {
+            val lim = android.widget.TextView(p.context).apply {
                 gravity = android.view.Gravity.CENTER
                 setTextColor(0xFF111111.toInt())
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
