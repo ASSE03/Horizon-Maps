@@ -1,5 +1,8 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -75,6 +78,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -86,6 +90,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,6 +106,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -162,8 +169,10 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
     // the left and the new route fills the rest, so the arrow carries on instead of going back to the start (yurividal, #638)
     val base = engine.routeFracBase.coerceIn(0f, 0.99f)
     val target = (base + (1f - base) * (engine.barProgress / len).coerceIn(0.0, 1.0).toFloat()).coerceIn(0f, 1f)
-    // progress arrives about once a second; the arrow glides between updates (only the drawing is redone, nothing is recomposed)
-    val frac by androidx.compose.animation.core.animateFloatAsState(target, androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "barArrow")
+    // progress arrives about once a second; the arrow moves on between updates (only the drawing is redone, nothing is recomposed)
+    var wide by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val barPx = rememberBarPx(target, wide)
+    fun place(): Float = if (wide > 0) barPx.intValue / wide.toFloat() else target
     val bins = 120
     val levels = remember(r, r.sev.size, engine.barEvents) {
         val out = IntArray(bins)
@@ -193,20 +202,24 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
     // [thin]: the slimmer bar on the car screen (smaller markers, a thinner track and a smaller arrow)
     // (the locator is drawn large for the map; shrunk to the arrow's size in halves here, once, so its edges stay smooth: shrunk in
     // one go while drawing, from 384 px to about 60, it came out jagged)
-    // [line]: the Horizon theme's, just a thin line with the map's own arrow where you are, and your stops
+    // [line]: the Horizon theme's, a thin line with the map's own arrow where you are, your stops, and the cameras and so on as small signs
     if (line) {
-        val rest = c.tile
+        // the road ahead in the accent colour with its traffic, what's behind you grey, and small signs on it: cameras, roadworks,
+        // services and the finish (it was a pale line with only the stops on it, which looked like nothing was known, joebGer19 #750)
+        val rest = c.sub.copy(alpha = 0.35f)
         val px = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.roundToPx() }
         val me = remember(theme, px, c.dark, engine.map.locatorNight) { shrinkSmooth(engine.map.locatorBitmap(), px).asImageBitmap() }
         val stops = remember(engine.barEvents) { engine.barEvents.filter { it.kind == "stop" }.map { it.off }.sorted() }
         val pen = rememberTextMeasurer()
         val nums = remember(stops.size, pen) { List(stops.size) { pen.measure("${it + 1}", TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)) } }
-        Canvas(modifier.height(28.dp)) {
-            val th = 6.dp.toPx(); val y0 = (size.height - th) / 2f; val bw = size.width / bins
+        val marks = remember(engine.barEvents) { engine.barEvents.filter { it.kind != "stop" }.sortedBy { it.off } }
+        val signs = listOf("camera", "works", "incident", "services", "avg", "zone", "end").associateWith { rememberVectorPainter(barIcon(it)) }
+        Canvas(modifier.height(28.dp).onSizeChanged { wide = it.width }) {
+            val frac = place()
+            val th = 6.dp.toPx(); val mid = size.height / 2f; val y0 = mid - th / 2f; val bw = size.width / bins
             val ends = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y0, size.width, y0 + th, CornerRadius(th / 2f))) }
             clipPath(ends) {
-                drawRect(rest, Offset(0f, y0), Size(size.width, th))
-                drawRect(accent, Offset(0f, y0), Size(size.width * frac, th))
+                drawRect(accent, Offset(0f, y0), Size(size.width, th))
                 for (b in 0 until bins) {
                     val at = (b + 0.5f) / bins
                     if (at <= frac || at < base) continue
@@ -214,19 +227,39 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
                     // (clear road stays the plain colour of the line, so slow traffic stands out)
                     if (v > 0.35f) drawRect(if (v <= 1f) Warn else androidx.compose.ui.graphics.lerp(Warn, Bad, (v - 1f).coerceAtMost(1f)), Offset(b * bw, y0), Size(bw + 0.6f, th))
                 }
+                // (rubbed out first, as the grey lets the card show through)
+                drawRect(c.surface, Offset(0f, y0), Size(size.width * frac, th)); drawRect(rest, Offset(0f, y0), Size(size.width * frac, th))
+            }
+            // the signs, the finish first: one that would sit on another is left out, and so are those behind you
+            val d = 17.dp.toPx()
+            fun sign(kind: String, x: Float) {
+                val col = if (kind == "end") Color(0xFFEA4335) else barColor(kind)
+                drawCircle(col, d / 2f, Offset(x, mid))
+                val p = signs[kind] ?: return; val k = d * 0.68f
+                translate(x - k / 2f, mid - k / 2f) { with(p) { draw(Size(k, k), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White)) } }
+            }
+            val endX = size.width - d / 2f
+            sign("end", endX)
+            var lastX = -1000f
+            for (e in marks) {
+                val f = base + (1f - base) * (e.off / len).coerceIn(0.0, 1.0).toFloat()
+                val x = (f * size.width).coerceAtLeast(d / 2f)
+                if (f < frac || x - lastX < d * 1.15f || endX - x < d * 1.15f) continue
+                if (stops.any { kotlin.math.abs((base + (1f - base) * (it / len)).toFloat() * size.width - x) < d * 1.1f }) continue
+                lastX = x; sign(e.kind, x)
             }
             // your stops, numbered as they are on the map (under the arrow, so it passes over them)
             for ((i, off) in stops.withIndex()) {
                 val f = base + (1f - base) * (off / len).coerceIn(0.0, 1.0).toFloat()
                 val rr = 9.dp.toPx()
-                val at = Offset((f * size.width).coerceIn(rr, size.width - rr), size.height / 2f)
+                val at = Offset((f * size.width).coerceIn(rr, size.width - rr), mid)
                 drawCircle(Color.White, rr, at); drawCircle(Color(0xFFF57C00), rr - 1.5.dp.toPx(), at)
                 val t = nums.getOrNull(i) ?: continue
                 drawText(t, topLeft = Offset(at.x - t.size.width / 2f, at.y - t.size.height / 2f))
             }
             val x = (frac * size.width).coerceIn(px / 2f, size.width - px / 2f)
-            rotate(90f, Offset(x, size.height / 2f)) {
-                drawImage(me, dstOffset = androidx.compose.ui.unit.IntOffset((x - px / 2f).toInt(), ((size.height - px) / 2f).toInt()),
+            rotate(90f, Offset(x, mid)) {
+                drawImage(me, dstOffset = androidx.compose.ui.unit.IntOffset((x - px / 2f + 0.25f).toInt(), (mid - px / 2f).toInt()),
                     dstSize = androidx.compose.ui.unit.IntSize(px, px), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
             }
         }
@@ -238,7 +271,8 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
     BoxWithConstraints(modifier.height(if (thin) 34.dp else 48.dp)) {
         val w = maxWidth
         // the track, with the part already driven greyed out, and the arrow
-        Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (thin) 18.dp else 26.dp)) {
+        Canvas(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (thin) 18.dp else 26.dp).onSizeChanged { wide = it.width }) {
+            val frac = place()
             // (thicker, so the traffic colours can be told apart: the thin bar was hard to read, GitHub #336)
             val th = (if (thin) 6.dp else 11.dp).toPx()
             val y0 = (size.height - th) / 2f
@@ -264,7 +298,7 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
             val cy = size.height / 2f
             rotate(90f, Offset(ax, cy)) {
                 drawImage(
-                    locator, dstOffset = androidx.compose.ui.unit.IntOffset((ax - sz / 2f).toInt(), (cy - sz / 2f).toInt()),
+                    locator, dstOffset = androidx.compose.ui.unit.IntOffset((ax - sz / 2f + 0.25f).toInt(), (cy - sz / 2f).toInt()),
                     dstSize = androidx.compose.ui.unit.IntSize(arrowPx, arrowPx),
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
                 )
@@ -289,6 +323,23 @@ fun RouteBar(engine: NavEngine, modifier: Modifier = Modifier, thin: Boolean = f
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.Flag, null, tint = Color(0xFFEA4335), modifier = Modifier.size(dot * 0.65f)) }
     }
+}
+
+/**
+ * How far along the bar the arrow is, in whole pixels: it steps from one to the next over the second until the next update, so the bar is
+ * drawn again only when the arrow really moves (on a long trip that's less than once a second; gliding, it was at every screen refresh, #739).
+ * A long jump, after a new route say, still glides, in 30 steps. To be read only while drawing.
+ */
+@Composable
+private fun rememberBarPx(target: Float, width: Int): androidx.compose.runtime.IntState {
+    val to = Math.round(target * width)
+    val px = remember(width) { androidx.compose.runtime.mutableIntStateOf(to) }
+    LaunchedEffect(px, to) {
+        val from = px.intValue
+        val moves = min(kotlin.math.abs(to - from), 30)
+        for (k in 1..moves) { px.intValue = from + (to - from) * k / moves; if (k < moves) delay(1000L / moves) }
+    }
+    return px
 }
 
 /** Card for an average speed check: your average so far against the limit, and how much is left. */
@@ -430,7 +481,7 @@ fun DeadReckoningChip(modifier: Modifier = Modifier, estimating: Boolean = true)
 /** Driving with no route: the road you are on and which way you are heading. */
 @Composable
 fun CruisePill(engine: NavEngine, modifier: Modifier = Modifier, roadOnly: Boolean = false) {
-    val road = engine.roadNow
+    val road = engine.townNow.let { t -> engine.roadNow.let { if (it.isBlank() || t.isBlank()) it else "$it · $t" } }
     val dir = com.headunit.launcher.RouteExtras.compass(engine.fix?.heading ?: 0.0)
     // light in the day, dark at night, like the map's other cards
     val c = navVw(LocalVw.current)
@@ -979,7 +1030,7 @@ fun AppUpdateCard(engine: NavEngine) {
     val u = engine.appUpdate ?: return
     val c = LocalVw.current
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
-    val short = conf.screenHeightDp < 520
+    val short = conf.screenHeightDp < 520 || (c.dock && conf.screenWidthDp > conf.screenHeightDp)
     val headBg = if (c.dark) Color(0xFF203B62) else Color(0xFFDCEBFF)
     val headTitle = if (c.dark) Color.White else Color(0xFF172B46)
     val headSub = if (c.dark) Color(0xFFD8E7FA) else Color(0xFF405875)
@@ -998,30 +1049,40 @@ fun AppUpdateCard(engine: NavEngine) {
     var open by remember { mutableStateOf(false) }
     val shape = Look.CardShape
     Column(Modifier.fillMaxWidth().panel(8.dp, shape, c.surface).padding(if (short) 10.dp else 12.dp)) {
+        val kindCols = listOf(if (c.dark) Color(0xFF9AF0C9) else Color(0xFF16734D), c.accent, if (c.dark) Color(0xFFFFB27A) else Color(0xFFB3541E))
         // the header, as on the What's new card
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(headBg).padding(horizontal = 14.dp, vertical = if (short) 9.dp else 12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (short) 3.dp else 5.dp)) {
-            if (!short) Text(L.t("HORIZON NAV  /  UPDATE"), color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(L.t("Update available"), color = headTitle, fontSize = if (short) 17.sp else 20.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (short) VersionChips(u.version, c, headTitle)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(headBg).padding(horizontal = 14.dp, vertical = if (short) 9.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(if (short) 40.dp else 48.dp).clip(RoundedCornerShape(14.dp)).background(c.accent), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.SystemUpdate, null, tint = if (c.dark) Color(0xFF102039) else Color.White, modifier = Modifier.size(if (short) 23.dp else 28.dp))
             }
-            if (!short) VersionChips(u.version, c, headTitle)
-            if (summary.isNotBlank()) Text(summary, color = headSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (short) 3.dp else 5.dp)) {
+                if (!short) Text(L.t("HORIZON NAV  /  UPDATE"), color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(L.t("Update available"), color = headTitle, fontSize = if (short) 17.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                VersionChips(u.version, c, headTitle)
+            }
         }
         val busy = engine.updateBusy || engine.updateStatus.isNotBlank()
         // "What's in it": just the headlines, up to three of each kind
         if (items.isNotEmpty() && !busy) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { open = !open }.padding(horizontal = 6.dp, vertical = if (short) 7.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(L.t("What's in it"), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(L.t("What's in it"), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    // how many are new, improved and fixed, each with its colour
+                    if (summary.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        val kinds = (0..2).filter { k -> items.any { it.kind == k } }
+                        for ((i, part) in summary.split(" · ").withIndex()) {
+                            Box(Modifier.padding(start = if (i == 0) 0.dp else 10.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(kindCols[kinds.getOrElse(i) { 1 }]))
+                            Text(part, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
                 Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = c.accent, modifier = Modifier.size(22.dp))
             }
             androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.expandVertically(tween(220)) + fadeIn(tween(200)),
                 exit = androidx.compose.animation.shrinkVertically(tween(180)) + fadeOut(tween(140))) {
                 val kindTitles = listOf(L.t("New"), L.t("Improved"), L.t("Fixed"))
-                val kindCols = listOf(if (c.dark) Color(0xFF9AF0C9) else Color(0xFF16734D), c.accent, if (c.dark) Color(0xFFFFB27A) else Color(0xFFB3541E))
                 Column(Modifier.fillMaxWidth().heightIn(max = (conf.screenHeightDp * (if (short) 0.34f else 0.38f)).dp).verticalScroll(rememberScrollState())
                     .padding(start = 6.dp, end = 6.dp, bottom = 4.dp)) {
                     for (k in 0..2) {
@@ -1036,7 +1097,8 @@ fun AppUpdateCard(engine: NavEngine) {
                 }
             }
         }
-        Text(if (busy) engine.updateStatus else L.t("Your settings and places are kept"), color = c.sub, fontSize = 13.sp, maxLines = 2,
+        if (short && !busy) androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+        else Text(if (busy) engine.updateStatus else L.t("Your settings and places are kept"), color = c.sub, fontSize = 13.sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = if (items.isNotEmpty() && !busy) 0.dp else 8.dp, bottom = 8.dp))
         // Horizon Nav isn't on Google Play, so "installed by Google Play" means a tool like AAEnabler installed it to get it into
         // Android Auto. Android Auto drops apps that update themselves, so say so before they find it missing in the car.
@@ -1047,7 +1109,7 @@ fun AppUpdateCard(engine: NavEngine) {
             else L.t("Installed with AAEnabler (or similar)? Updating here takes it out of Android Auto: install the new version with AAEnabler again afterwards."),
             color = Warn, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp))
         if (!engine.updateBusy) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.Button(onClick = { engine.installAppUpdate() }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp),
+            androidx.compose.material3.Button(onClick = { engine.installAppUpdate() }, modifier = Modifier.weight(1.7f), shape = RoundedCornerShape(14.dp),
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = if (c.dark) Color(0xFF102039) else Color.White)) {
                 Text(L.t("Update"), fontWeight = FontWeight.Bold)
             }
@@ -1128,6 +1190,21 @@ fun AddPlaceDialog(engine: NavEngine, preset: Place?, slot: String? = null, onCl
                         Column(Modifier.padding(start = 12.dp).weight(1f)) {
                             Text(L.t("Use where I am now"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (subLine.isNotBlank()) Text(subLine, color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    // (the Play version: one contact's address, picked from the device's own list, which needs no permission)
+                    if (!com.headunit.launcher.ContactPlaces.offered) {
+                        val dialogScope = rememberCoroutineScope()
+                        val pickContact = rememberContactAddressPicker { who, address ->
+                            if (address.isNotBlank()) dialogScope.launch {
+                                val spot = try { engine.addressSpot(address) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                                if (spot == null) { q = address; engine.toast(L.t("Couldn't find that address on the map"), 4000) }
+                                else { picked = Place(who.ifBlank { spot.name }, address, spot.pos, com.headunit.launcher.ContactPlaces.MARK + spot.name, spot.onStreet); if (slot == null && label.isBlank()) label = who.take(24) }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.tile).clickable { pickContact() }.padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PlaceBadge(Icons.Rounded.Person, c.accent, 36.dp, 20.dp, 0.25f)
+                            Text(L.t("Choose from contacts"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
                         }
                     }
                     Text(L.t("or"), color = c.sub, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally))

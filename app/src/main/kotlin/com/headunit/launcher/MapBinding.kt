@@ -1196,6 +1196,23 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (newArrowLook()) arrowBitmapNew(if (im) 384 else 128, nightStyle, arrowOwnColour())
         else if (richRoute) arrowBitmapHorizon() else if (im) arrowBitmapImmersive() else arrowBitmap()
 
+    /** Your arrow, car or picture seen from straight above, pointing up, for the driver's display's flat map. Slow for a car: not on the main thread. */
+    fun fromAbove(night: Boolean): Bitmap {
+        val style = locatorStyle; val col = locatorColor
+        if (style == "car" && !(modelWanted && modelShape == "own")) {
+            // (only the middle: the picture has room round it for the car to turn)
+            val full = carSprite(col, 0.0, 0.0)
+            return Bitmap.createBitmap(full, 30, 30, full.width - 60, full.height - 60)
+        }
+        if (style == "custom") {
+            val o = col.split('|')
+            customImage(o.getOrNull(0) ?: "", o.getOrNull(3) != "0")?.let { val full = renderCustom(it, 0.0, 0.0, true, o.getOrNull(2) == "1"); return Bitmap.createBitmap(full, 40, 40, 220, 220) }
+        }
+        return arrowBitmapNew(256, night, if (style == "flat" || style == "arrow") arrowOwnColour() else null)
+    }
+    /** What [fromAbove] would draw: the same key, the same picture. */
+    fun fromAboveKey(night: Boolean): String = "$locatorStyle|$locatorColor|$carModel|$modelShape|$modelWanted|$night"
+
     /** The new locator in one picture (ring, soft shadow, outline and the coloured middle), [n] pixels square. Points up. */
     private fun arrowBitmapNew(n: Int, night: Boolean, own: Int? = null): Bitmap {
         val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
@@ -1438,6 +1455,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     private var lightScale = 1.0
     // on the car screen the traffic lights and the faster-route cards are drawn about 30% larger: they were too small to read (GitHub #517)
     private val carBoost: Double get() = if (onCar) 1.3 else 1.0
+    // (and the other routes' cards and the limit signs on the route half as big again: still hard to read on a wide car screen, joebGer19 #745)
+    private val cardBoost: Double get() = if (onCar) 1.95 else 1.0
+    private val limBoost: Double get() = if (onCar) minOf(limScale * 1.5, maxOf(limScale, 2.5)) else limScale
     /** How much bigger the 3D traffic lights are drawn than the rest of the street furniture (a little over it at 100%: they were easy to miss). */
     private val lightK: Double get() = 1.15 * lightScale * carBoost
     fun setLightSize(pct: Int) {
@@ -1757,6 +1777,16 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }
     }
 
+    // ---- closed roads the route still goes along: red and white stripes, like a barrier (#728) ----
+    private var closedLines: List<List<LL>> = emptyList()
+    fun setClosed(lines: List<List<LL>>) {
+        main0.post {
+            if (lines.isEmpty() && closedLines.isEmpty()) return@post
+            closedLines = lines
+            try { srcM("dl-closed")?.featureCollection(FeatureCollection.fromFeatures(lines.filter { it.size >= 2 }.map { line(it) })) } catch (e: Throwable) { }
+        }
+    }
+
     // ---- sharp bends on the route: yellow with black chevrons, like the warning sign ----
     private var bendLines: List<List<LL>> = emptyList()
     fun setBends(lines: List<List<LL>>) {
@@ -1872,6 +1902,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val sc = 0.8 + (beamSpeed.coerceIn(0.0, 31.0) / 31.0) * 0.5
             val l = len * sc + (ahead - start)
             val far = Furniture.offset(nose, h, l * 0.88)
+            // (you are behind the camera: no light in the sky either, #754)
+            if (camMap?.let { m -> m.pixelOf(p.lat, p.lon)?.let { m.inSky(it[1]) } } == true) { bv.clear(); return }
             val tipO = Furniture.offset(nose, h, l * 1.05); val tipI = Furniture.offset(nose, h, l)
             // (about half as wide as it was: the wide cone lit up the buildings either side, GitHub #152)
             val wO = l * 0.24; val wI = l * 0.19
@@ -2819,8 +2851,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             val p = LL(q[0], q[1])
             if (onRoute.any { Geo.dist(it, p) < 30.0 }) continue
             // (the road isn't known when the map hasn't shown it close up yet: the light then stands where it's mapped, facing north)
-            // (turned to face you: the map's road may be drawn the other way, and you then saw the back of the light)
-            val dir = roadDirAt(p)?.let { d -> val from = me?.let { Geo.bearing(it, p) }; if (from != null && Math.abs(((from - d) % 360.0 + 540.0) % 360.0 - 180.0) > 90.0) (d + 180.0) % 360.0 else d }
+            val dir = roadDirAt(p)?.let { (d, oneway) -> SignalFacing.dir(d, oneway, me?.let { Geo.bearing(it, p) }) }
             val at = if (dir != null) kerb(p, dir, 4.5) else p
             out += Furniture.point(at.lat, at.lon, dir ?: 0.0)
             if (out.size >= 60) break
@@ -2828,10 +2859,10 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         return out
     }
 
-    /** The direction of the road at [p] (within 15 m), from the roads last read off the map, or null. */
-    private fun roadDirAt(p: LL): Double? {
+    /** The direction of the road at [p] (within 15 m) and whether it's one-way (then it's the way it's driven), from the roads last read off the map, or null. */
+    private fun roadDirAt(p: LL): Pair<Double, Boolean>? {
         val k = Math.cos(Math.toRadians(p.lat)) * 111320.0; val k2 = 110574.0
-        var bd = 15.0; var dir: Double? = null
+        var bd = 15.0; var dir: Pair<Double, Boolean>? = null
         for (rp in roadInfo) {
             val pts = rp.pts
             for (i in 0 until pts.size - 1) {
@@ -2843,7 +2874,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
                 if (l2 < 0.01) continue
                 val t = (-(ax * dx + ay * dy) / l2).coerceIn(0.0, 1.0)
                 val d = Math.hypot(ax + dx * t, ay + dy * t)
-                if (d < bd) { bd = d; dir = Math.toDegrees(Math.atan2(dx, dy)) }
+                if (d < bd) { bd = d; dir = Math.toDegrees(Math.atan2(dx, dy)) to (rp.oneway == true) }
             }
         }
         return dir
@@ -3322,6 +3353,13 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .lineCap(LineCap.BUTT).lineJoin(LineJoin.ROUND).lineColor("#FFCC00").lineOpacity(0.95)
             .lineWidth(zoomed(2.0, 12 to 1.2, 16 to 2.6, 20 to 8.0)).lineDasharray(listOf(3.0, 2.2))
             .lineOffset(zoomed(2.0, 12 to 4.0 * side, 16 to 15.0 * side, 20 to 240.0 * side)), labelBelow)
+        // your own speed-check zones: the stretch shaded teal, with a dashed line down it
+        addS(st, GeoJsonSource.Builder("dl-myzones").featureCollection(empty()).build())
+        addL(st, LineLayer("dl-myzone-band", "dl-myzones").inSlot(MID).lineEmissiveStrength(1.0).lineCap(LineCap.BUTT).lineJoin(LineJoin.ROUND)
+            .lineColor("#1FB5A3").lineOpacity(if (nightStyle) 0.34 else 0.40).lineWidth(bandW).minZoom(11.0), labelBelow)
+        addL(st, LineLayer("dl-myzone-dash", "dl-myzones").inSlot(MID).lineEmissiveStrength(1.0).lineCap(LineCap.BUTT).lineJoin(LineJoin.ROUND)
+            .lineColor(if (nightStyle) "#3FE0CC" else "#0F7F74").lineOpacity(0.95)
+            .lineWidth(zoomed(2.0, 12 to 1.2, 16 to 2.6, 20 to 8.0)).lineDasharray(listOf(3.0, 2.2)).minZoom(11.0), labelBelow)
         // zebra crossings on the route: white stripes painted across the road, with Belisha beacons at each side (close in only)
         addImg(st, "dl-zebra", zebraBitmap()); addImg(st, "dl-beacon", beaconBitmap())
         addS(st, GeoJsonSource.Builder("dl-zebras").featureCollection(keep("dl-zebras", FeatureCollection.fromFeatures(zebraFeats()))).build())
@@ -3414,6 +3452,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         addS(st, GeoJsonSource.Builder("dl-tunnels").featureCollection(keep("dl-tunnels", FeatureCollection.fromFeatures(tunnelLines.filter { it.size >= 2 }.map { line(it) }))).build())
         addL(st, ln("dl-tunnel-dash", "dl-tunnels").lineCap(LineCap.BUTT).lineColor(if (dayLook) "#EEF2F7" else "#2B3150")
             .lineWidth(routeW(if (im) 1.55f else 1.3f)).lineOpacity(0.6).lineDasharray(listOf(0.9, 1.1)), labelBelow)
+        addS(st, GeoJsonSource.Builder("dl-closed").featureCollection(keep("dl-closed", FeatureCollection.fromFeatures(closedLines.filter { it.size >= 2 }.map { line(it) }))).build())
+        addL(st, ln("dl-closed-base", "dl-closed").lineColor("#FFFFFF").lineWidth(routeW(if (im) 1.3f else 1.1f)), labelBelow)
+        addL(st, ln("dl-closed-dash", "dl-closed").lineCap(LineCap.BUTT).lineColor("#D7263D").lineWidth(routeW(if (im) 1.0f else 0.85f)).lineDasharray(listOf(1.3, 1.1)), labelBelow)
         // sharp bends: the route goes yellow with black chevrons through them, like the warning sign (from zoom 12)
         addImg(st, "dl-bend-chev", bendChevronBitmap())
         addS(st, GeoJsonSource.Builder("dl-bends").featureCollection(keep("dl-bends", FeatureCollection.fromFeatures(bendLines.filter { it.size >= 2 }.map { line(it) }))).build())
@@ -3508,6 +3549,14 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             // never added, so neither the speed limit sign on the route nor the lorry signs ever showed)
             .iconSize(sized("dl-lim") { limSizeExpr() }))
         pushLimits()
+        // your own cameras and speed-check zones (MyCams): teal with a star
+        addImg(st, "dl-mycam-0", MyCamArt.disc(false, 96)); addImg(st, "dl-mycam-1", MyCamArt.disc(true, 96))
+        addS(st, GeoJsonSource.Builder("dl-mycams").featureCollection(empty()).build())
+        addL(st, SymbolLayer("dl-mycams", "dl-mycams")
+            .iconImage(Expression.get("img")).iconAllowOverlap(true).iconIgnorePlacement(true)
+            .iconPitchAlignment(IconPitchAlignment.VIEWPORT).iconEmissiveStrength(1.0)
+            .iconSize(sized("dl-mycams") { signSize("dl-mycams", SIGN_SMALL) }).minZoom(11.0))
+        pushMine()
         addS(st, GeoJsonSource.Builder("dl-cams").featureCollection(empty()).build())
         // fork FR : sous l'icône des radars à sens unique, une flèche dans le sens contrôlé
         addImg(st, "dl-cam-arrow", camArrowBitmap())
@@ -3620,7 +3669,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
             .iconAllowOverlap(true).iconIgnorePlacement(false).iconEmissiveStrength(1.0)
             .iconPitchAlignment(IconPitchAlignment.VIEWPORT)
             // (sized with the screen like the other signs, joel941703-hash, #444; the picture is drawn at twice its size)
-            .iconSize(sized("dl-live-bub") { (AltCard.K * kEff * carBoost / 2.0).let { k -> zoomed(1.0, 9 to k * 0.9, 14 to k, 18 to k * 1.12) } }))
+            .iconSize(sized("dl-live-bub") { (AltCard.K * kEff * cardBoost / 2.0).let { k -> zoomed(1.0, 9 to k * 0.9, 14 to k, 18 to k * 1.12) } }))
         // "See all locations": a dotted line from you to the one picked, and every branch as its logo with the drive time
         addL(st, LineLayer("dl-chain-line", "dl-chain-line").lineColor("#4C8DFF").lineWidth(5.0).lineOpacity(0.9)
             .lineCap(LineCap.ROUND).lineDasharray(listOf(0.1, 2.2)).lineEmissiveStrength(1.0))
@@ -4452,6 +4501,42 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         main0.post { if (list != alprs) { alprs = list; pushAlpr() } }
     }
 
+    // ---- your own cameras and speed-check zones ----
+    private var mine: List<MyCams.Item> = emptyList()
+    /** One of your own cameras or zones was tapped. */
+    var onMineTap: ((MyCams.Item) -> Unit)? = null
+    fun setMine(list: List<MyCams.Item>) { main0.post { if (list !== mine) { mine = list; pushMine() } } }
+
+    private fun pushMine() {
+        try {
+            srcM("dl-mycams")?.featureCollection(FeatureCollection.fromFeatures(mine.map { i ->
+                Feature.fromGeometry(Point.fromLngLat(i.pos.lon, i.pos.lat)).also { it.addStringProperty("img", if (i.zone) "dl-mycam-1" else "dl-mycam-0") } }))
+            srcM("dl-myzones")?.featureCollection(FeatureCollection.fromFeatures(mine.filter { it.zone }.map { line(it.pts) }))
+        } catch (e: Exception) { }
+    }
+
+    /** Your own camera or zone sign under screen point [sp], within about 28 dp of it. */
+    private fun mineAt(sp: android.graphics.PointF): MyCams.Item? {
+        val at = me ?: mine.firstOrNull()?.pos ?: return null
+        val reach = 28f * mapView.resources.displayMetrics.density
+        var best: MyCams.Item? = null; var bd = reach * reach
+        // (the nearest few hundred at most are ever kept, and only those drawn can be under a finger)
+        for (i in mine) {
+            if (Geo.dist(at, i.pos) > 400_000.0) continue
+            val px = try { pxFor(Point.fromLngLat(i.pos.lon, i.pos.lat)) } catch (e: Throwable) { continue }
+            val dx = px.x.toFloat() - sp.x; val dy = px.y.toFloat() - sp.y
+            val d = dx * dx + dy * dy
+            if (d < bd) { bd = d; best = i }
+        }
+        return best
+    }
+
+    /** The way the map faces now. */
+    fun bearingNow(): Double = try { camState().bearing } catch (e: Throwable) { 0.0 }
+
+    /** Which way the road at [p] goes (either way along it), or null when the map there isn't read yet. */
+    fun roadDir(p: LL): Double? = try { roadDirAt(p)?.first } catch (e: Throwable) { null }
+
     private fun pushAlpr() {
         val s = srcM("dl-alpr") ?: return
         try { s.featureCollection(FeatureCollection.fromFeatures(alprs.map { Feature.fromGeometry(Point.fromLngLat(it.first.lon, it.first.lat)) })) } catch (e: Exception) { }
@@ -4514,7 +4599,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val args = ArrayList<Expression>()
         args += Expression.linear(); args += Expression.zoom()
         for ((z, f) in signZooms) {
-            args += lit(z); args += Expression.switchCase(isSpeed, lit(signWidth(SIGN_LIMIT, z, f) / 54.0 * limScale),
+            args += lit(z); args += Expression.switchCase(isSpeed, lit(signWidth(SIGN_LIMIT, z, f) / 54.0 * limBoost),
                 lit(signWidth(SIGN_LORRY, z, f) / lorryW))
         }
         return Expression.interpolate(*args.toTypedArray())
@@ -4997,7 +5082,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
     // ---- data from the engine ----
     fun setRoute(mainPts: List<LL>, altPts: List<List<LL>>, sev: IntArray? = null, unknown: BooleanArray? = null) {
         main = mainPts; alts = altPts.map { MapRouteGeometry.roundCorners(it).first }; mainSev = sev; mainUnknown = unknown; mainOff = 0; pushRoute(); pushSignals()
-        if (mainPts.isEmpty()) { setAvgZones(emptyList(), emptyList()); setTunnels(emptyList()); setCrossings(emptyList()); setSpeedBumps(emptyList()); setStopSigns(emptyList()); setGiveWaySigns(emptyList()); setBoxJunctions(emptyList()) }
+        if (mainPts.isEmpty()) { setAvgZones(emptyList(), emptyList()); setTunnels(emptyList()); setClosed(emptyList()); setCrossings(emptyList()); setSpeedBumps(emptyList()); setStopSigns(emptyList()); setGiveWaySigns(emptyList()); setBoxJunctions(emptyList()) }
         if (mainPts.size >= 2) loadSignalsAlong(mainPts) else { sigRoute = null; signalToken++; signalBusy = false; signalStage = "no route" }
         val on = mainPts.isNotEmpty()
         try { MapLibreEngine.setPoiQuiet(on) } catch (e: Throwable) { }
@@ -5021,7 +5106,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         }
 
     /** How many screen pixels one unit of the card on another route is, as its layer draws it at close zoom. */
-    private val cardPx: Float get() = (AltCard.K * kEff * carBoost * pixelRatioUsed.coerceAtLeast(0.5f)).toFloat()
+    private val cardPx: Float get() = (AltCard.K * kEff * cardBoost * pixelRatioUsed.coerceAtLeast(0.5f)).toFloat()
 
 
     /** The other ways to go, in grey, with a bubble on each saying how it compares. Empty lists clear them. */
@@ -6076,7 +6161,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val pt = try { pxFor(Point.fromLngLat(p.lon, p.lat)).let { android.graphics.PointF(it.x.toFloat(), it.y.toFloat()) } } catch (e: Throwable) { return }
         // the road name: drawn at 2x and shown at half, its top a little below the locator (lower when the view is flatter)
         val rb = (roadView.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-        if (roadName.isBlank() || rb == null || roadNameHidden) gone(roadView) else {
+        // (behind the camera: the map still gives a place on the screen, mirrored up into the sky, so nothing is drawn there, #754)
+        val behind = camMap?.inSky(pt.y) == true
+        if (roadName.isBlank() || rb == null || roadNameHidden || behind) gone(roadView) else {
             // (times the road name size from Settings > Display)
             val rw = (rb.width / 2 * roadNameScale).toInt(); val rh = (rb.height / 2 * roadNameScale).toInt()
             val rlp = roadView.layoutParams
@@ -6106,6 +6193,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (modelOn) { gone(v); moveModel(); mirrorArrow(false); return }
         if (locatorStyle == "flat" || bmp == null) { gone(v); mirrorArrow(true); return }
         mirrorArrow(false)
+        if (behind) { gone(v); return }
         // the same size the map gave the picture before: its pixels times the icon size
         val k = spriteSize()
         val w = Math.round(bmp.width * k); val h = Math.round(bmp.height * k)
@@ -6931,7 +7019,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
      */
     // ---- "See all locations" ----
     /** One branch on the map: where, its drive time (or distance), its logo if there is one, and whether it's the one picked. */
-    class ChainPin(val pos: LL, val label: String, val logo: Bitmap?, val selected: Boolean)
+    class ChainPin(val pos: LL, val label: String, val logo: Bitmap?, val selected: Boolean,
+        /** A place in a list, with its number inside a pin whose point is on the place (rather than a branch's logo with its time under it). */
+        val numbered: Boolean = false)
     private var chainPins: List<ChainPin> = emptyList()
     private var chainYou: LL? = null
     var onChainTap: ((Int) -> Unit)? = null
@@ -7115,7 +7205,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (chainPins.isEmpty()) { s.featureCollection(empty()); line?.featureCollection(empty()); return }
         val fs = ArrayList<Feature>()
         chainPins.forEachIndexed { i, p ->
-            val id = "dl-chain-$i-" + (if (p.selected) "s" else "n") + "-" + (p.label.hashCode() and 0xffff) + (if (p.logo != null) "L" else "")
+            val id = "dl-chain-$i-" + (if (p.selected) "s" else "n") + "-" + (p.label.hashCode() and 0xffff) + (if (p.numbered) "N" else if (p.logo != null) "L" else "")
             try { if (!st.hasStyleImage(id)) addImg(st, id, chainPinBitmap(p)) } catch (e: Throwable) { }
             val f = Feature.fromGeometry(Point.fromLngLat(p.pos.lon, p.pos.lat))
             f.addStringProperty("img", id); f.addNumberProperty("i", i); f.addNumberProperty("z", if (p.selected) 1 else 0)
@@ -7131,6 +7221,7 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     /** A branch's pin: its logo in a white circle (a blue ring and a blue time tag when picked), the drive time underneath. */
     private fun chainPinBitmap(p: ChainPin): Bitmap {
+        if (p.numbered) return ListPin.draw(p.label, p.selected, mapView.resources.displayMetrics)
         val dm = mapView.resources.displayMetrics
         val d = dm.density
         val r = (if (p.selected) 29f else 20f) * d
@@ -7203,7 +7294,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         if (px.size != chainPins.size) return null
         val r = 30.0 * mapView.resources.displayMetrics.density
         var best: Int? = null; var bd = r
-        px.forEachIndexed { i, p -> val dd = Math.hypot(p.x - sp.x, p.y - sp.y); if (dd < bd) { bd = dd; best = i } }
+        val d = mapView.resources.displayMetrics.density
+        // (a numbered pin stands on its place: the finger goes for its head)
+        px.forEachIndexed { i, p -> val dd = Math.hypot(p.x - sp.x, p.y - (if (chainPins[i].numbered) ListPin.head(chainPins[i].selected) * d else 0f) - sp.y); if (dd < bd) { bd = dd; best = i } }
         return best
     }
 
@@ -7215,6 +7308,8 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         alprAt(sp)?.let { a -> onAlprTap?.invoke(a.second); return true }
         // one of your favourites: its place card, with Go
         if (onFavTap != null) favAt(sp)?.let { i -> onFavTap?.invoke(i); return true }
+        // one of your own cameras or speed-check zones: its card
+        if (onMineTap != null && mine.isNotEmpty()) mineAt(sp)?.let { i -> onMineTap?.invoke(i); return true }
         // one of your own reports: offer to remove it
         if (onReportTap != null) reportBadgeAt(sp)?.let { p -> onReportTap?.invoke(p); return true }
         if (liveLines.isEmpty()) return false
@@ -7322,11 +7417,13 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
         val m = mirror ?: return
         try {
             val day = !nightStyle; val im = theme == "immersive"; val own = customRouteCol()
-            val route = own ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
+            val route0 = own ?: if (richRoute) (if (day) "#2F6BF6" else "#2E8BFF")
                 else if (day) (if (ownLookMap() && hzFamily()) "#1E6FE0" else "#2A7BE4") else if (im) "#2FC4F5" else "#4CC9FF"
-            val case = (if (own != null && !satellite && own == MapThemes.route(colours, !day)) MapThemes.routeEdge(colours, !day) else null)
+            val case0 = (if (own != null && !satellite && own == MapThemes.route(colours, !day)) MapThemes.routeEdge(colours, !day) else null)
                 ?: if (richRoute && own == null) routeCaseRich(day)
                 else if (day) ROUTE_EDGE_DAY else if (im) "#D4F4FF" else "#eaf2ff"
+            // (Route line at night: toned down, for eyes used to the dark)
+            val (route, case) = if (day) route0 to case0 else RouteNight.colours(prefs.s(PreferenceKeys.ROUTE_NIGHT, "bright"), route0, case0)
             val arrow = flatArrow ?: flatArrowBitmap(im).also { flatArrow = it }
             // (this map draws at a lower resolution: the second one's lines are made thinner by the same amount, to look the same)
             val k = ROUTE_K * pixelRatioUsed / ctx.resources.displayMetrics.density
@@ -7594,6 +7691,9 @@ class MapBinding(private val ctx: Context, fast: Boolean = false, res: Float = 1
 
     fun zoomNow(): Double = try { camState().zoom } catch (e: Throwable) { Double.NaN }
 
+    /** The closest this map zooms in at [tilt], on the scale the app's own zooms are in. */
+    fun zoomLimit(tilt: Double): Double = zoomCap(tilt) - mirrorZoomShift
+
     fun zoomBy(delta: Double) {
         try {
             val z = camState().zoom
@@ -7692,4 +7792,4 @@ internal fun mirrorOrder(turn: List<Boolean>, symbol: List<Boolean>): List<Int> 
 
 /** Whether one of the map's own layers is painted on the road along the route (the green lane, the turn arrow, bends, tunnels, the moving light): these go under road numbers and names. */
 internal fun paintedOnRoad(id: String): Boolean =
-    id.startsWith("dl-turn") || id == "dl-lane-glow" || id == "dl-lane-green" || id == "dl-flow-line" || id == "dl-tunnel-dash" || id == "dl-bend-line"
+    id.startsWith("dl-turn") || id == "dl-lane-glow" || id == "dl-lane-green" || id == "dl-flow-line" || id == "dl-tunnel-dash" || id == "dl-closed-base" || id == "dl-closed-dash" || id == "dl-bend-line"

@@ -16,23 +16,20 @@ object LaneShapes {
      * A road from OpenStreetMap: [pts] lon, lat pairs, in its direction of travel for a one-way road; [turn] its lanes' arrows (OpenStreetMap's
      * turn:lanes, or turn:lanes:forward on a two-way road), [turnB] those going the other way, [round] part of a roundabout. A painted
      * crossing or a give-way or stop line is kept the same way, as a single point: [highway] "_crossing", "_giveway" or "_stop", [ref] the
-     * way it faces when mapped ("forward" or "backward").
+     * way it faces when mapped ("forward" or "backward"). [more]: how many lanes each way and which are bus lanes (see [moreOf]).
      */
     class Way(val id: Long, val highway: String, val lanes: Int?, val oneway: Boolean, val pts: DoubleArray, val bridge: Boolean = false,
         val ref: String = "", val name: String = "", val turn: String = "", val turnB: String = "", val round: Boolean = false,
-        val fast: Boolean? = null) {
+        val fast: Boolean? = null, val more: String = "") {
         val point get() = highway.startsWith("_")
     }
 
-    /**
-     * The painted arrows of the lanes you are in at [lat], [lon] going the way [heading] points (degrees), left to right in the words of the
-     * route's own lane lists ("STRAIGHT", "SLIGHT_LEFT"...); null when the road there isn't in [ways], has none mapped or has only one lane.
-     */
-    fun turnsAt(ways: List<Way>, lat: Double, lon: Double, heading: Double): List<List<String>>? {
+    /** The road at [lat], [lon] going the way [heading] points (degrees), and whether that is the way it is mapped; of those that are [ok]. */
+    private inline fun roadAt(ways: List<Way>, lat: Double, lon: Double, heading: Double, ok: (Way) -> Boolean = { true }): Pair<Way, Boolean>? {
         val kx = 111_320.0 * Math.cos(Math.toRadians(lat)); val ky = 110_540.0
-        var best: String? = null; var bestD = 12.0
+        var best: Way? = null; var along = true; var bestD = 12.0
         for (w in ways) {
-            if (w.point) continue
+            if (w.point || !ok(w)) continue
             val p = w.pts
             var i = 0
             while (i + 3 < p.size) {
@@ -46,11 +43,20 @@ object LaneShapes {
                 val d = Math.hypot(ax + dx * t, ay + dy * t)
                 if (d >= bestD) continue
                 val off = Math.abs((Math.toDegrees(Math.atan2(dx, dy)) - heading + 900.0) % 360.0 - 180.0)
-                if (off < 30.0) { bestD = d; best = w.turn }
-                else if (off > 150.0 && !w.oneway) { bestD = d; best = w.turnB }
+                if (off < 30.0) { bestD = d; best = w; along = true }
+                else if (off > 150.0 && !w.oneway) { bestD = d; best = w; along = false }
             }
         }
-        val t = best?.takeIf { it.isNotEmpty() } ?: return null
+        return best?.let { it to along }
+    }
+
+    /**
+     * The painted arrows of the lanes you are in at [lat], [lon] going the way [heading] points (degrees), left to right in the words of the
+     * route's own lane lists ("STRAIGHT", "SLIGHT_LEFT"...); null when the road there isn't in [ways], has none mapped or has only one lane.
+     */
+    fun turnsAt(ways: List<Way>, lat: Double, lon: Double, heading: Double): List<List<String>>? {
+        val (w, along) = roadAt(ways, lat, lon, heading) ?: return null
+        val t = (if (along) w.turn else w.turnB).takeIf { it.isNotEmpty() } ?: return null
         val out = t.split('|').mapIndexed { n, lane ->
             lane.split(';').map { a ->
                 when (a.trim()) {
@@ -62,6 +68,91 @@ object LaneShapes {
             }.distinct()
         }
         return out.takeIf { it.size >= 2 }
+    }
+
+    /** Your side's [n] lanes on a road, and whether its [left] and [right] outside lanes are for you (not a bus lane, or one shared with the other way). */
+    class SideLanes(val n: Int, val left: Boolean, val right: Boolean)
+
+    /** The lanes at [lat], [lon] going the way [heading] points, for a turn onto another road; null when it isn't known how many, or whether any is a bus lane. */
+    fun sideLanesAt(ways: List<Way>, lat: Double, lon: Double, heading: Double): SideLanes? {
+        val (w, along) = roadAt(ways, lat, lon, heading) ?: return null
+        val p = w.more.removePrefix("x").split(',').map { it.toIntOrNull() ?: return null }
+        if (p.size != 4) return null
+        val n = if (along) p[0] else p[1]; val shut = if (along) p[2] else p[3]
+        if (n !in 2..6) return null
+        // (a lane in the middle that both ways turn from: the one next to it isn't the lane to turn from)
+        val lh = leftHand(lat, lon); val mid = shut and 4 != 0
+        return SideLanes(n, shut and 1 == 0 && !(mid && !lh), shut and 2 == 0 && !(mid && lh))
+    }
+
+    /**
+     * What [Way.more] holds, from a road's OpenStreetMap tags: "x", then your lanes going the way it is mapped and those coming back (0 not
+     * known), then for each what its outside lanes are: 1 the left one is a bus lane or closed to cars, 2 the right one, 4 there is a lane in
+     * the middle for both ways. build_lanes.py does the same.
+     */
+    fun moreOf(tags: JSONObject, lanes: Int?, oneway: Boolean, reversed: Boolean): String {
+        fun num(k: String) = tags.optString(k).substringBefore(';').trim().toIntOrNull() ?: 0
+        val middle = !oneway && (num("lanes:both_ways") > 0 || tags.optString("centre_turn_lane") == "yes" || tags.has("turn:lanes:both_ways"))
+        fun shut(way: String): Int {
+            var f = if (middle) 4 else 0; var listed = false
+            for ((k, bad) in SHUT) {
+                val l = tags.optString(k + way).ifEmpty { continue }.split('|'); if (l.size < 2) continue
+                if (k == "bus:lanes" || k == "psv:lanes") listed = true
+                if (l.first().trim() in bad) f = f or 1
+                if (l.last().trim() in bad) f = f or 2
+            }
+            // (a bus lane, but not which: neither side is sure)
+            if (!listed && (listOf("lanes:bus", "lanes:psv").any { num(it) > 0 || num(it + way) > 0 } ||
+                    listOf("busway", "busway:left", "busway:right", "busway:both").any { tags.optString(it) == "lane" })) f = f or 3
+            return f
+        }
+        val n = lanes ?: 0
+        if (oneway) { val f = shut(""); return "x$n,0,${if (reversed) (f and 4) or ((f and 1) shl 1) or ((f shr 1) and 1) else f},0" }
+        var a = num("lanes:forward"); var b = num("lanes:backward")
+        if (a == 0 && b == 0 && n % 2 == 0 && !middle) { a = n / 2; b = a }
+        else if (!middle) { if (a == 0 && b in 1 until n) a = n - b else if (b == 0 && a in 1 until n) b = n - a }
+        return "x$a,$b,${shut(":forward")},${shut(":backward")}"
+    }
+    private val SHUT = listOf("bus:lanes" to setOf("designated"), "psv:lanes" to setOf("designated"), "access:lanes" to setOf("no", "private"),
+        "vehicle:lanes" to setOf("no"), "motor_vehicle:lanes" to setOf("no"))
+
+    /**
+     * A road's [n] lanes where a slip road leaves on the [right] (or left): from that side, [only] lanes just for it, then [both] that lead
+     * there and on, all within [unsure] lanes that may leave (the ones to keep out of when staying on).
+     */
+    class ExitLanes(val n: Int, val right: Boolean, val only: Int, val both: Int, val unsure: Int)
+
+    /**
+     * The lanes for a slip road leaving just after [lat], [lon], worked out from how many lanes each road has, for a motorway or main road
+     * whose arrows aren't mapped: three lanes that become two and a slip road, so the outside one leaves. Null when no slip road leaves
+     * within [reach] metres, or the counts don't add up. Where the slip road is wider than what the main road loses, the lane next to those
+     * may go both ways ([shared]: it does, as in North America), or the slip road may just widen after it has left ([ExitLanes.unsure]).
+     */
+    fun exitLanesAt(ways: List<Way>, lat: Double, lon: Double, heading: Double, shared: Boolean, reach: Double = 90.0): ExitLanes? {
+        val kx = 111_320.0 * Math.cos(Math.toRadians(lat)); val ky = 110_540.0
+        fun big(w: Way) = !w.point && w.oneway && !w.round && w.pts.size >= 4
+        var w = roadAt(ways, lat, lon, heading) { big(it) }?.first ?: return null
+        // on to where it splits (a road is often cut into short pieces on the way)
+        repeat(4) {
+            if (w.highway != "motorway" && w.highway != "trunk") return null
+            val p = w.pts; val ex = p[p.size - 2]; val ey = p[p.size - 1]
+            if (Math.hypot((ex - lon) * kx, (ey - lat) * ky) > reach) return null
+            val next = ways.filter { it.id != w.id && !it.point && it.pts.size >= 4 && it.pts[0] == ex && it.pts[1] == ey }.distinctBy { it.id }
+            if (next.size == 1 && big(next[0])) { w = next[0]; return@repeat }
+            if (next.size != 2 || !next.all { big(it) }) return null
+            val slip = next.singleOrNull { it.highway.endsWith("_link") } ?: return null
+            val main = next.first { it !== slip }
+            val n = w.lanes ?: return null; val m = main.lanes ?: return null; val k = slip.lanes ?: 1
+            if (n !in 2..8 || n < m || n - m > 2 || n > m + k || n < m + k - 1 && n != m) return null
+            fun way(q: DoubleArray): Double { val j = if (q.size > 4) 4 else 2; return Math.atan2((q[j] - q[0]) * kx, (q[j + 1] - q[1]) * ky) }
+            var turn = way(slip.pts) - way(main.pts)
+            while (turn > Math.PI) turn -= 2 * Math.PI
+            while (turn < -Math.PI) turn += 2 * Math.PI
+            if (Math.abs(turn) < 0.01 || Math.abs(turn) > 1.6) return null
+            val only = n - m
+            return ExitLanes(n, turn > 0, only, if (only == 0 || (shared && only == k - 1)) 1 else 0, maxOf(k, 1) - only)
+        }
+        return null
     }
 
     /**
@@ -229,7 +320,7 @@ object LaneShapes {
             var turnB = if (oneway) "" else tags.optString("turn:lanes:backward").trim()
             if (reversed && turn.isNotEmpty()) turn = turn.split('|').reversed().joinToString("|")
             out += Way(e.optLong("id"), hw, lanes, oneway, pts, bridge, tags.optString("ref").trim(), tags.optString("name").trim(), turn, turnB, round,
-                fastLimit(tags.optString("maxspeed")))
+                fastLimit(tags.optString("maxspeed")), if (round) "" else moreOf(tags, lanes, oneway, reversed))
         }
         return out
     }
@@ -1207,7 +1298,7 @@ object LaneShapes {
             // (the road's number and name, without the characters this format uses)
             fun clean(t: String) = t.replace('|', ' ').replace('\n', ' ').replace('\r', ' ')
             sb.append('|').append(if (w.bridge) 1 else 0).append('|').append(clean(w.ref)).append('|').append(clean(w.name))
-            sb.append('|').append(clean(w.turn.replace('|', '/'))).append('|').append(clean(w.turnB.replace('|', '/'))).append('|').append(if (w.round) 1 else 0)
+            sb.append('|').append(clean(w.turn.replace('|', '/'))).append('|').append(clean(w.turnB.replace('|', '/'))).append('|').append(if (w.round) "1" else w.more.ifEmpty { "0" })
             sb.append('|').append(when (w.fast) { true -> 1; false -> 0; null -> -1 }).append('\n')
         }
         return sb.toString()
@@ -1227,7 +1318,7 @@ object LaneShapes {
             if (!ok || id == null) continue
             out += Way(id, f[1], f[2].toIntOrNull()?.takeIf { it > 0 }, f[3] == "1", pts, f.getOrNull(5) == "1", f.getOrNull(6) ?: "", f.getOrNull(7) ?: "",
                 (f.getOrNull(8) ?: "").replace('/', '|'), (f.getOrNull(9) ?: "").replace('/', '|'), f.getOrNull(10) == "1",
-                when (f.getOrNull(11)) { "1" -> true; "0" -> false; else -> null })
+                when (f.getOrNull(11)) { "1" -> true; "0" -> false; else -> null }, f.getOrNull(10)?.takeIf { it.startsWith("x") } ?: "")
         }
         return out
     }

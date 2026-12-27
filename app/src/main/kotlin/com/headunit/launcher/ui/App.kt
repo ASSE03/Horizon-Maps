@@ -161,7 +161,20 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     // (and while flying over the route, which plays in the preview: the phone's screen timeout switched it off part way, #560)
     // (kept on while walking or cycling too; read as a yes or no, so a new walking route doesn't redraw the whole app)
     val walking by remember { androidx.compose.runtime.derivedStateOf { engine.walk != null } }
-    val keepOn = prefs.b(PreferenceKeys.KEEPON, true) && (!onPhone || (engine.route != null && !engine.previewing) || engine.flyingOver || walking || prefs.b(PreferenceKeys.KEEPON_NOROUTE, false))
+    // (Android Auto has the map, and the phone only says so: its screen goes off as usual. It stayed lit for the whole drive, one of the
+    // biggest drains there is, with nothing on it to look at, #752. Opening the map on the phone keeps it on, as without a car)
+    var phoneMap by remember { mutableStateOf(false) }
+    val carHasTrip = com.headunit.launcher.RouteSync.carOn && !phoneMap
+    val following = engine.route != null && !engine.previewing
+    val keepOn = prefs.b(PreferenceKeys.KEEPON, true) && (!onPhone || (following && !carHasTrip) || engine.flyingOver || walking || prefs.b(PreferenceKeys.KEEPON_NOROUTE, false))
+    // On a phone following a route the screen is asked to refresh 60 times a second, the most the map ever moves: at 120 the phone
+    // did twice the work, all drive long, for the same picture (#752)
+    val calmScreen = onPhone && following
+    LaunchedEffect(calmScreen) {
+        val win = findActivity(hostCtx)?.window ?: return@LaunchedEffect
+        val lp = win.attributes; val want = if (calmScreen) 60f else 0f
+        if (lp.preferredRefreshRate != want) { lp.preferredRefreshRate = want; win.attributes = lp }
+    }
     // (dimmed in a tunnel too, day or night, when Settings › Screen says so: it changes twice a tunnel, not all the time)
     val dimTunnel = prefs.b(PreferenceKeys.DIMTUNNEL, false) && engine.inTunnel
     LaunchedEffect(bright, dimNight, dark, keepOn, dimTunnel) {
@@ -240,7 +253,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     val altColour = prefs.s(PreferenceKeys.ALT_ROUTE_COLOUR, "#C4D9E6")
     LaunchedEffect(altColour) { map.setAltColour(altColour) }
     val routeColour = prefs.s(PreferenceKeys.ROUTE_COLOUR, "")
-    LaunchedEffect(routeColour) { map.setRouteColour() }
+    val routeNight = prefs.s(PreferenceKeys.ROUTE_NIGHT, "bright")
+    LaunchedEffect(routeColour, routeNight) { map.setRouteColour() }
     // the old second slider (Screen & sizes > Navigation arrow size) multiplied Arrow size: it's folded into it once (also after
     // restoring an older backup), so the arrow stays the same size, and the car screen's arrow is evened back out. A size from before
     // 100% meant the bigger arrow is carried over the same way
@@ -286,8 +300,6 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     LaunchedEffect(lampGap) { delay(1200); map.applyLampGap(lampGap) }
     val treesOn = prefs.b(PreferenceKeys.TREES, com.headunit.launcher.DeviceClass.strong())
     LaunchedEffect(treesOn) { map.treesEnabled(treesOn) }
-    val glassRain = prefs.b(PreferenceKeys.GLASS_RAIN, com.headunit.launcher.DeviceClass.quick())
-    LaunchedEffect(glassRain) { com.headunit.launcher.LandmarkLayer.glassRain = glassRain }
     val seasonal = prefs.b(PreferenceKeys.SEASONAL, true)
     LaunchedEffect(seasonal) { com.headunit.launcher.Season.on = seasonal; com.headunit.launcher.MapLibreEngine.seasonChanged() }
     val softBuildings = prefs.b(PreferenceKeys.SOFT_BUILDINGS, com.headunit.launcher.DeviceClass.strong())
@@ -367,7 +379,6 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
 
             // while the car screen is connected the phone shows a brief trip screen instead of a second map (unless asked for)
             val carOn = com.headunit.launcher.RouteSync.carOn
-            var phoneMap by remember { mutableStateOf(false) }
             LaunchedEffect(carOn) { if (!carOn) phoneMap = false }
             // the phone's engine leaves speed limit, camera and traffic lookups to the car while the phone isn't showing its map
             val mapShown = !carOn || phoneMap || settings
@@ -499,6 +510,9 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                         ) { Text(act.first, color = c.accent, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
                     }
                 }
+                // one of your own cameras or speed-check zones, being added or changed
+                val mc = if (settings || PipUi.on) null else engine.myCard
+                if (mc != null) MyCamCard(engine, mc, navVw(c), Modifier.align(Alignment.BottomCenter).padding(8.dp))
                 // one of your reports tapped on the map: what it is and when you made it, with Remove / Keep
                 val rc = if (settings || PipUi.on) null else engine.reportCard
                 // (above the trip card on a tall screen, where that card fills the bottom)

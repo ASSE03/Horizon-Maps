@@ -18,19 +18,32 @@ object MapExtras {
     fun onewayIcon(dark: Boolean) = if (dark) "oneway-night" else "oneway-day"
 
     /**
-     * Arrows along one-way streets, close in only. Not on motorways and trunk roads (always one-way there), slip roads, tunnels or
-     * service roads. They give way to names and icons, and never push one out.
+     * Arrows along one-way streets, close in only. Not on motorways and trunk roads (always one-way there), slip roads or tunnels.
+     * Access roads and car park lanes get smaller ones, from closer in, as they're narrow and there are many (desko1973, #747).
+     * They give way to names and icons, and never push one out.
      */
     fun onewayLayer(source: String, dark: Boolean): JSONObject = JSONObject("""{"id":"$ONEWAY","type":"symbol","source":"$source",
         "source-layer":"transportation","minzoom":15.7,
-        "filter":["all",["match",["get","oneway"],[1,-1],true,false],["match",["get","class"],["minor","tertiary","secondary","primary"],true,false],
+        "filter":["all",["match",["get","oneway"],[1,-1],true,false],["any",["match",["get","class"],["minor","tertiary","secondary","primary"],true,false],["all",[">=",["zoom"],17],["==",["get","class"],"service"]]],
           ["!=",["get","ramp"],1],["!=",["get","brunnel"],"tunnel"]],
         "layout":{"symbol-placement":"line","symbol-spacing":["interpolate",["linear"],["zoom"],16,90,18,150],
-          "icon-image":"${onewayIcon(dark)}","icon-size":["interpolate",["linear"],["zoom"],15.7,0.55,18,1.15],
+          "icon-image":"${onewayIcon(dark)}","icon-size":["interpolate",["linear"],["zoom"],15.7,0.55,17,["case",["==",["get","class"],"service"],0.6,0.9],18,["case",["==",["get","class"],"service"],0.75,1.15]],
           "icon-rotate":["case",["==",["get","oneway"],-1],180,0],"icon-rotation-alignment":"map","icon-pitch-alignment":"map",
           "icon-allow-overlap":false,"icon-ignore-placement":true,"icon-padding":0},"paint":{}}""")
 
     private fun a(vararg v: Any): JSONArray = JSONArray().apply { v.forEach { put(it) } }
+
+    /** The names of the roads on the route: written beside the line, not on it. */
+    const val ROUTE_NAMES = "road-label-route"
+    /** A name no road has: the layer shows nothing. */
+    const val NO_NAME = "~"
+    /** The layer for them, made from the street names' own ([names]) so it keeps the theme's colours. Shows nothing until a route is set. */
+    fun routeNameLayer(names: JSONObject): JSONObject {
+        val l = JSONObject(names.toString()).put("id", ROUTE_NAMES).put("filter", a("==", a("get", "name"), NO_NAME))
+        // (further from the middle of the road as the line gets wider close in)
+        l.getJSONObject("layout").put("symbol-spacing", 400).put("text-offset", a("interpolate", a("linear"), a("zoom"), 14, a("literal", a(0, 1.35)), 17, a("literal", a(0, 1.7)), 20, a("literal", a(0, 3.2))))
+        return l
+    }
 
     /**
      * Road number badges along the roads ("M3", "A31", "B3000"), from the map tiles' road numbers: always upright and facing the
@@ -47,10 +60,10 @@ object MapExtras {
                     a("all", a(">=", a("zoom"), 13), a("match", cls, a("secondary", "tertiary"), true, false)))))
             .put("layout", JSONObject()
                 .put("symbol-placement", "line")
-                // (a road comes in many short pieces, each one getting its own badge, and a dual road in two: so far apart along a road, and
-                // with a wide clear space round each badge that other badges keep out of, which leaves about one per road on screen)
-                .put("symbol-spacing", 900)
-                .put("icon-padding", a("interpolate", a("linear"), a("zoom"), 10, 70, 16, 110))
+                // (a road comes in many short pieces, each one getting its own badge, and a dual road in two, so there's some clear space
+                // round each. It was 110 wide with none near a tile's edge, which left most roads with no number at all, desko1973 #733)
+                .put("symbol-spacing", 350)
+                .put("icon-padding", a("interpolate", a("linear"), a("zoom"), 10, 10, 16, 36))
                 .put("text-field", a("get", "ref"))
                 .put("text-font", a("Noto Sans Bold"))
                 .put("text-size", a("interpolate", a("linear"), a("zoom"), 10, 10, 16, 12))
@@ -58,7 +71,7 @@ object MapExtras {
                 .put("icon-rotation-alignment", "viewport").put("icon-pitch-alignment", "viewport")
                 .put("icon-image", a("match", cls, "motorway", SHIELD_BLUE, main, SHIELD_GREEN, SHIELD_WHITE))
                 .put("icon-text-fit", "both").put("icon-text-fit-padding", a(2, 5, 2, 5))
-                .put("text-padding", 6).put("symbol-avoid-edges", true))
+                .put("text-padding", 6).put("symbol-avoid-edges", false))
             .put("paint", JSONObject().put("text-color", a("match", cls, "motorway", "#FFFFFF", main, "#FFD200", "#111111")))
     }
 
@@ -324,5 +337,17 @@ object MapExtras {
                 .put("line-width", a("interpolate", a("exponential", 1.5), a("zoom"), 9, 1.0, 13, 2.2, 16, 4.0, 19, 8.0))
                 .put("line-offset", a("interpolate", a("exponential", 1.5), a("zoom"), 9, off(0.8), 13, off(2.0), 16, off(5.0), 19, off(14.0)))
                 .put("line-opacity", 0.85))
+    }
+
+    /** Closed roads, over the traffic colours: red and white stripes like a barrier, so they aren't taken for a queue (#728). */
+    val CLOSED = listOf("traffic-closed-base", "traffic-closed")
+    fun closedLayers(): List<JSONObject> = CLOSED.map { id ->
+        val base = id == CLOSED[0]
+        trafficLayer().put("id", id).put("filter", a("==", a("get", "road_closure"), true)).apply {
+            getJSONObject("layout").put("line-cap", if (base) "round" else "butt")
+            getJSONObject("paint").put("line-color", if (base) "#FFFFFF" else "#D7263D").put("line-opacity", 1.0)
+                .put("line-width", a("interpolate", a("exponential", 1.5), a("zoom"), *(if (base) arrayOf(9, 2.0, 13, 4.2, 16, 7.0, 19, 13.0) else arrayOf(9, 1.4, 13, 2.8, 16, 4.8, 19, 9.0))))
+            if (!base) getJSONObject("paint").put("line-dasharray", a(1.3, 1.1))
+        }
     }
 }

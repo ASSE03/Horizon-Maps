@@ -5,15 +5,98 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 ## Unreleased
 
 ### New
+- Search for a kind of place: type or say "gym", "pharmacy", "grocery", "cash machine near me" or "Walmart near me" and press Search to see the nearest ones as numbered pins on the map, with the list beside them. Tap a pin to pick it, and again to go. Works in every language the app has, along your route, and on Android Auto (thanks to plankmax0, #748)
+- Town under the road name is back: it shows which town or district you're driving through, on a second line under the road name. It needs no key now. Switch on "Town or district after the road name" in Settings › Layout & buttons
+- Next appointment: switch it on in Settings and an appointment with an address shows under the search bar from 3 hours before, with when to leave
+- Find contacts in the search (GitHub version): switch it on in Settings, then type a name to go to their saved address. Names stay on your device
+- Choose from contacts (Google Play version): pick someone's address when you add a place
+- Welcome to a new state or country: a message when you cross into another state, region, province or country, almost anywhere in the world, with the usual speed limits and emergency number for a new country. Said out loud while navigating. Switch it off in Settings › Alerts
+- Route line at night: if the route is too bright on the dark map, make it Softer or Dark in Settings › Arrow & route line. It works with every colour, on the phone, head unit and Android Auto (thanks to Wrong_Distance_2840)
+
+### Improved
+- 3D trees reach as far as the buildings: trees now go out to the distance instead of bunching round your arrow, with simpler ones far off that turn into detailed ones as you get closer, and they grow in smoothly instead of popping up. The seasonal lights and decorations now reach as far as the trees do, instead of appearing as you get closer
+- Tidier trees in tree-filled towns and parks: where thousands of trees are on the map a few metres apart, as in some cities, they are now spaced out like the rest so they no longer crowd the map, and none grows out of a building
+- Clearer pins for nearby places: the pins for fuel, food and other places have their number inside, and the one you pick turns green and grows
+- Simpler settings: each page now opens with just the settings most people change, plus any you've changed yourself. Tap More settings at the bottom for the rest, or turn on Show all settings in Settings › General to see everything at once. The settings search still finds them all (thanks to Wrong_Distance_2840)
+
+### Fixed
+- Speed camera warnings that never came: cameras mapped as facing you were taken for ones checking the other direction and left out, which silenced most of those mapped with a direction in Germany, Czechia, Turkey, Russia and Brazil, and some in other countries. Which carriageway a camera stands by is now checked too, so ones on the other side of a motorway or dual carriageway stay quiet. In Germany, France and Switzerland warnings are still off until you switch off "Off where they're banned" in Settings › Alerts
+
+## 1.0.1475 — 27 Dec 2026
+
+### New
+- Distance behind the car: Settings › Zoom & tilt, or the settings on Android Auto, to have the map follow you from further back or closer on a route
+- Your own speed cameras and speed-check zones: add one from the Report button as you pass it, or tap a spot on the map. You're warned as you come up to it, and they stay on your device. Settings › Alerts › My cameras and zones
+- A real sky: tilt the map to about 70° or more to see blue sky and clouds that match the weather, grey on dull days, with evening and night clouds. Settings › 3D & light › Sky that matches the weather
+- Speedometer ring in the Horizon theme: your speed now sits in a ring that fills towards the limit, in the app and on Android Auto, without the small "mph" or "km/h" so the number is bigger. Prefer plain figures? Turn it off in Settings > Speed & limits.
+
+### Improved
+- Progress bar shows what's ahead again: in the Horizon theme the bar on the trip card is blue with its traffic, and has cameras, roadworks, services and the finish marked on it, on Android Auto too (thanks to joebGer19, #750)
+- Android Auto trip card: Search and any other extra buttons stay on the same line as End, a little smaller when space is tight, so the card no longer grows a mostly empty extra line
+- One-way arrows on access roads: narrow one-way roads, such as access roads and car park lanes, now have small arrows too when you zoom in close (thanks to desko1973, #747)
+- House numbers on a tilted map: zoom right in with no route on, and the houses near the middle of the map now show their numbers with the map tilted too (thanks to desko1973, #747)
+- Tilt up to 80°: Settings › Zoom & tilt lets you tilt the map further, enough to see the sky (it stopped at 60°), on Android Auto too (thanks to CroniX-Business, #759). Auto stays as it was
+- Easier to read on big screens: on large head units that came out tiny, such as 1920 x 1080 and 1920 x 720 ones, text, cards and buttons are now sized up automatically (turn it off in Settings > Screen & theme)
+- Clearer driver's display: your arrow is much bigger, looks like the one you picked (or your car) and has its own size setting, and the lanes to use now show on its card.
+- Easier to read on Android Auto: bigger speed, arrival time, distance and alerts on the car screen, and small writing is larger; the cards stay the same size (thanks to CroniX-Business, #758)
+- Clearer footpaths: footpaths and cycle paths are thin solid lines instead of dashes, and squares are filled in (thanks to CroniX-Business, #756)
+- Choosing a route on Android Auto: the routes are now in a card at the top left, one under another as in the app, so the map beside it shows the whole route
+
+### Fixed
+- Setup: the card now sits above the keyboard while you type, so a tall keyboard no longer covers the box when you add Home, Work or your API key
+- Traffic lights face the right way: with no route on, the lights across a dual carriageway or a big junction were all turned towards you; each one now faces the traffic on its own road, on the right side of it (thanks to zaheerhakim, #749)
+- Tidier layout on every screen size: the Add a stop list no longer has buttons or the speed drawn over it, panels cover the cards behind them, the arrival card no longer lies over the search bar, and big card sizes no longer overlap on low, wide screens
+- Android Auto layout: the sound button and the speed keep clear of your recent places, and on small sharp car screens words and arrival times are no longer cut short
+- Roundabout arrows match everywhere: the driver's display, the list of turns, the notification and the small floating window now show the exit you really take, like the turn card.
+- Battery on Android Auto: the phone's own screen now goes off as usual while the car screen has the map. It used to stay lit for the whole drive, and the phone kept working out a map nobody could see. Following a route on the phone also uses less on phones with a fast (90 or 120 Hz) screen (thanks to Prefaberg, #752)
+- Zooming in stops in time: you could zoom in until the 3D buildings and the map fell apart; it now stops while everything still looks right (thanks to CroniX-Business, #755)
+- Your car stays out of the sky: with the map tilted and zoomed in close, your car or arrow and the road name under it could show up in the sky once you were behind the view (thanks to CroniX-Business, #754)
+- No more names in the sky: with the map tilted far back, the names of streets and places behind you hung in the sky, some upside down (thanks to CroniX-Business, #753)
+- Android Auto, small screens: the speed slides back into its corner once Android Auto's own buttons have hidden, instead of leaving a gap beside it (thanks to CroniX-Business, #757)
+
+## 1.0.1465 — 26 Dec 2026
+
+### New
 - Dutch Caribbean download: Aruba, Bonaire, Curaçao, Sint Maarten, Saba and Statia now have a small offline area of their own, so you no longer need all of Central America
 - One-way arrows: zoom in close and one-way streets show which way the traffic goes (thanks to desko1973, #716)
 - Fix map: spotted a mistake on the map? Tap the place, then "Fix map" to tell the people who make it (thanks to desko1973, #716)
+- Settings › Speed & limits › Also show by your speed: switch off to see upcoming speed limits only as signs on the route (thanks to desko1973, #727)
 
 ### Improved
-- Rain on the map looks more like rain: bigger drops that start close to you and shrink as they fall into the map. On fast phones each drop also gently bends the map behind it, like real water. Head units and slower phones can turn that on too, in Settings › Weather › Glassy raindrops
+- Rain on the map looks more like rain: lots of see-through streaks, thin and thicker, near and far, the close ones falling fastest, pale blue by day and deeper blue at night, gently bending the map behind them. The slowest devices get simpler streaks, and you can switch rain off in Settings › Weather › Rain on the map
+- Dawn: the map now has its own soft early-morning colours, with pink sunlight on the buildings. It used to look almost the same as night. The cards stay dark, so it never glares
+- Update prompt: a fresher look, and it now shows straight away under the search bar instead of being tucked away in the list of recent places
+- Seasonal decorations: Christmas now runs from 1 to 31 December, and Halloween from 16 October to 1 November
+- Hill shading: softer and clearer, so ridges and valleys look like hills, and you can see them at night. The shadows no longer come out nearly black (thanks to Boring_Floor9741 on Reddit)
+- Trip card: it now says "No live traffic" when a route was planned from your downloaded maps, instead of showing the time in green as if the roads were clear
+- Turn card: a motorway exit that's still miles away now shows its exit number and the places on its sign, not just the road number (thanks to d3stiny999, #730)
+- Closed roads: now striped red and white like a barrier, on the map and on your route, so they can't be mistaken for heavy traffic (thanks to fm4547379-create, #728)
+- Google Play version: the app takes up less space, as Google Play now asks for
+- Android Auto: with another app over the map, the phone does much less work, so it stays cooler, and the map is smooth straight away when you go back to it (thanks to CroniX-Business, #738)
+- Battery: the app no longer wakes the phone at every screen refresh while you use another app (thanks to CroniX-Business, #737)
+- Driving: the map does much less needless work as it moves, which helps slower head units most (thanks to CroniX-Business, #736)
+- Route bar: it is only drawn again when its arrow has really moved, instead of all the time, which saves battery (thanks to CroniX-Business, #739)
+- Turn card: smoother over the last stretch before a turn, on the phone, head units and Android Auto. It looks the same (thanks to CroniX-Business, #740)
+- Lane guidance: more motorway and dual carriageway exits now show which lane to be in, even where nobody has mapped the arrows. The app works it out from how many lanes carry on and how many leave
+- Offline areas: downloads now include the lanes, so lane guidance and the lanes on the map work there without a signal. Download your area again to add them
+- Lane guidance in towns: at junctions, traffic lights and roundabouts where nobody has mapped the arrows, the app now shows which outside lane to be in for your turn, and leaves out bus lanes
+- Android Auto cards: the turn card stays full size when the turn is far away (Settings › Android Auto › Full turn card when the turn is far off), the arrow for the turn after is bigger, the trip card's buttons share one line when they fit, and your speed is bigger with no mph or km/h under it (thanks to fahadfadi, #743)
+- Android Auto: the time label on other routes and the speed limit signs on your route are half as big again, so they're easier to read on a wide screen. Settings > Limit sign size on the route still changes the signs (thanks to joebGer19, #745)
 
 ### Fixed
 - Routes go to the road your address is on: a route to a house could end on the road behind it, with no way through. It now ends on the street in the address, and so do any stops. A route from your home, work, a saved place or somewhere you've just been starts on its street too. Works with or without an API key
+- Update prompt: it could miss a new version, or say you were up to date when it hadn't been able to check. It now checks more reliably, tries again soon if it can't, and keeps looking while the app is open
+- 3D trees: in woods they stopped in a circle around you. They now thin out gradually into the distance
+- Rain and snow: they no longer stop and start while you're standing still
+- Long trips: looking for a faster route no longer freezes the screen for a moment every couple of minutes (thanks to CroniX-Business, #735)
+- Android Auto: after unplugging, the car screen's part of the app now stops completely. It used to carry on in the background, using battery and memory, and each reconnect added another (thanks to CroniX-Business, #734)
+- Roundabouts on offline routes: the arrow now points the way you really leave. Where people drive on the right, the first exit was shown going left
+- Android Auto: when you drag the map, your car and its road name now stay at your real position instead of moving along with your finger (thanks to CroniX-Business, #742)
+- Android Auto: with the lanes set to Close-up picture, they no longer show twice. They're now only on the turn card (thanks to desko1973, #732)
+- Routes from a downloaded map: when the map's roads stop before your destination, just over a border say, it no longer says you've arrived there. It plans the rest of the route as soon as it can (thanks to toas-koas, #731)
+- Street names and road numbers: road numbers were left off most roads, and street names only showed close in. Both now show much more, and the name of the road you're following is back, beside the route line instead of on it (thanks to desko1973, #733)
+- Home and Work on an upright screen: on some phones the keyboard still opened by itself, and Home and Work stayed hidden after you closed it. They now come back whenever the keyboard isn't up, and the small bar at the top of the card brings them back too (thanks to desko1973, #717)
+- Android Auto switching to dark: the 3D buildings no longer go dark before the map does, and a short bridge in daylight no longer turns the map dark and back again (thanks to joebGer19, #745)
 
 ## 1.0.1445 — 26 Dec 2026
 

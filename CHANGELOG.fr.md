@@ -5,6 +5,14 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Vos propres radars et zones de contrôle, gardés sur l'appareil (Signaler › Radar ou Zone de contrôle).
+- Un message de bienvenue quand vous entrez dans une nouvelle région ou un nouveau pays.
+- Vos contacts dans la recherche, et votre prochain rendez-vous sous la barre de recherche.
+- Les types de lieux tapés (« pharmacie », « boulangerie »…) ouvrent une liste avec des repères numérotés sur la carte.
+- Inclinaison jusqu'à 80° et un réglage de la distance derrière la voiture ; un ciel nuageux qui suit la météo quand la carte est très inclinée.
+- Écran conducteur : flèche plus grande avec sa propre taille, votre flèche ou votre voiture, et les voies.
+- Compteur en anneau dans le thème Horizon, activé par défaut.
+- Réglages : chaque page s'ouvre sur l'essentiel, le reste sous « Plus de réglages » (ou tout d'un coup avec « Afficher tous les réglages »).
 - Flèches de sens unique sur les rues, de près.
 - Signaler une erreur de carte à un endroit (OpenStreetMap ou TomTom).
 - Jusqu'à trois prochaines limitations affichées quand elles changent de près.
@@ -225,6 +233,13 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Android Auto : textes, vitesse et chiffres plus grands, carte du virage complète, choix de l'itinéraire en carte en haut à gauche ; la carte n'est plus calculée quand une autre appli la couvre.
+- La vraie sortie du rond-point sur l'écran conducteur, la liste des virages et la notification.
+- Guidage par voies en ville et sur les sorties d'autoroute sans flèches, voies incluses dans les cartes téléchargées.
+- La ville ou le quartier revient sous le nom de la route, sans clé.
+- Radars : ceux tournés vers vous sont annoncés, pas ceux de l'autre chaussée.
+- Arbres 3D jusqu'aux bâtiments, sans doublons ; aube avec ses propres couleurs ; pluie couleur d'eau.
+- Itinéraire la nuit plus doux, sans bord presque blanc ; chemins piétons en traits fins.
 - L'itinéraire arrive et part de la rue de l'adresse, plus de la route la plus proche.
 - Android Auto garde le prochain virage dans sa barre quand une autre appli est ouverte.
 - Recalcul avec la carte téléchargée sur les routes que les itinéraires en ligne ne connaissent pas.

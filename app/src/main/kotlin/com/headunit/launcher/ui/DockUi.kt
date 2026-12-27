@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLocationAlt
 import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.EvStation
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
@@ -273,29 +274,58 @@ internal fun DockSpeed(engine: NavEngine) {
     if (lim == null && !show) return
     val k = if (engine.imperial) 2.23694 else 3.6
     val num = "${Math.round((shownSpeed(engine) ?: 0.0) * k)}"
-    val unit = if (engine.imperial) "mph" else "km/h"
     val col = speedTint(engine) ?: c.text
     // (Settings › Speed display › Big speed limit sign: the sign bigger and your speed smaller)
     val swap = lim != null && show && engine.prefs.b(PreferenceKeys.SPEED_SWAP, false)
     // (Settings › Android Auto › Speed-limit sign size: the car screen's own size for the sign)
     val sk = if (shownCar(engine)) engine.prefs.i(PreferenceKeys.CAR_LIMIT_SIZE, 100).coerceIn(80, 170) / 100f else 1f
+    // (no "mph" or "km/h" under it: the limit sign beside it is in the same unit, and the number can be bigger, fahadfadi #743)
+    // (Settings › Speed display › Speedometer ring: your speed in a ring that fills towards the limit)
+    val ring = engine.prefs.b(PreferenceKeys.SPEEDRING, true)
     // (your speed turned off: the sign on its own, with nothing behind it)
     if (!show) { SpeedLimitSign(engine, 66.dp * sk); return }
-    if (LocalDockSpeed.current != 0) Row(Modifier.heightIn(min = 72.dp).dockCapsule().padding(start = 7.dp, end = if (show) 20.dp else 7.dp, top = 7.dp, bottom = 7.dp),
+    if (LocalDockSpeed.current != 0) Row(Modifier.heightIn(min = 72.dp).dockCapsule().padding(start = 7.dp, end = if (show && !ring) 20.dp else 7.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (lim != null) SpeedLimitSign(engine, (if (swap) 76.dp else 58.dp) * sk)
         // (as wide as three figures always, so the capsule doesn't change size as you speed up)
-        if (show) Column(Modifier.widthIn(min = if (swap) 34.dp else 48.dp).padding(start = if (lim == null) 13.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(num, color = col, fontSize = if (swap) 21.sp else 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = if (swap) 22.sp else 32.sp)
-            Text(unit, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, lineHeight = 14.sp)
+        if (show && ring) DockRing(engine, num, col, if (swap) 58.dp else 60.dp)
+        else if (show) Column(Modifier.widthIn(min = if (swap) 34.dp else 48.dp).padding(start = if (lim == null) 13.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(num, color = col, fontSize = if (swap) 27.sp else 40.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = if (swap) 28.sp else 42.sp)
         }
-    } else Column(Modifier.width(maxOf(if (swap) 96.dp else 80.dp, (if (swap) 82.dp else 66.dp) * sk + 14.dp)).dockCapsule().padding(start = 7.dp, end = 7.dp, top = if (lim != null) 7.dp else 16.dp, bottom = if (show) 16.dp else 7.dp),
+    } else Column(Modifier.width(maxOf(if (swap) 96.dp else 80.dp, (if (swap) 82.dp else 66.dp) * sk + 14.dp)).dockCapsule().padding(start = 7.dp, end = 7.dp, top = if (lim != null || ring) 7.dp else 16.dp, bottom = if (show && !ring) 16.dp else 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (lim != null) SpeedLimitSign(engine, (if (swap) 82.dp else 66.dp) * sk)
-        if (show) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(num, color = col, fontSize = if (swap) 23.sp else if (num.length >= 3) 30.sp else 36.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = if (swap) 24.sp else 38.sp)
-            Text(unit, color = c.sub, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, lineHeight = 14.sp)
+        if (show && ring) DockRing(engine, num, col, if (swap) 62.dp else 66.dp)
+        else if (show) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(num, color = col, fontSize = if (swap) 29.sp else if (num.length >= 3) 37.sp else 44.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = if (swap) 30.sp else 46.sp)
         }
+    }
+}
+
+/** Your speed in a ring that fills towards the limit (full at 20% over it, or at 70 mph where there is none) and warms to amber, then red. */
+@Composable
+private fun DockRing(engine: NavEngine, num: String, col: Color, d: Dp) {
+    val c = LocalVw.current
+    val lim = shownLimit(engine)
+    val full = if (lim != null && lim > 0) lim * 1.2 else 31.3
+    val part = androidx.compose.animation.core.animateFloatAsState(((shownSpeed(engine) ?: 0.0) / full).toFloat().coerceIn(0f, 1f), tween(350), label = "ring")
+    val tint = speedTint(engine)
+    val arc = androidx.compose.animation.animateColorAsState(if (tint == null) c.accent else if (tint == Bad) Bad else Warn, tween(400), label = "ringCol")
+    val back = c.text.copy(alpha = 0.13f); val mark = c.text.copy(alpha = 0.75f)
+    Box(Modifier.size(d), contentAlignment = Alignment.Center) {
+        // (the speed is read only while drawing, so the ring moving redraws just this)
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val w = 6.dp.toPx(); val r = size.minDimension / 2f - w / 2f - 1.dp.toPx()
+            val tl = androidx.compose.ui.geometry.Offset(center.x - r, center.y - r); val box = androidx.compose.ui.geometry.Size(r * 2f, r * 2f)
+            val line = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawArc(back, 135f, 270f, false, tl, box, style = line)
+            if (part.value > 0.005f) drawArc(arc.value, 135f, 270f * part.value, false, tl, box, style = line)
+            if (lim != null && lim > 0) rotate(135f + 270f / 1.2f) {
+                drawLine(mark, androidx.compose.ui.geometry.Offset(center.x + r - w / 2f, center.y), androidx.compose.ui.geometry.Offset(center.x + r + w / 2f, center.y), 2.dp.toPx())
+            }
+        }
+        // (no "mph" or "km/h" under it: the limit sign beside it is in the same unit, and the number can be bigger)
+        Text(num, color = col, fontSize = if (num.length >= 3) 24.sp else 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = 32.sp)
     }
 }
 
@@ -303,7 +333,7 @@ internal fun DockSpeed(engine: NavEngine) {
 
 /** The figures alone (Android Auto's trip card has them too, with its own buttons). */
 @Composable
-internal fun DockFigures(arrive: String, time: String, dist: String, delayMin: Int) {
+internal fun DockFigures(arrive: String, time: String, dist: String, delayMin: Int, noLive: Boolean = false, car: Boolean = false) {
     val c = LocalVw.current
     Column {
         // (the numbers big and their units small, "1 h 25 min", so a long trip fits too)
@@ -312,24 +342,29 @@ internal fun DockFigures(arrive: String, time: String, dist: String, delayMin: I
             for (m in Regex("\\d+|\\D+").findAll(time)) if (m.value[0].isDigit()) append(m.value)
                 else { pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = big * 0.56f, fontWeight = FontWeight.Bold)); append(m.value); pop() }
         } }
-        Text(left, color = delayTint(delayMin, c.surface), fontSize = big, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = 38.sp)
-        Text(if (delayMin >= 1) L.t("+{0} min traffic", delayMin) else L.t("time left"), color = if (delayMin >= 1) delayTint(delayMin, c.surface) else c.sub, fontSize = 14.sp,
+        Text(left, color = if (noLive) c.text else delayTint(delayMin, c.surface), fontSize = big, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, lineHeight = 38.sp)
+        // (no green when nothing knows how the roads are. Kept to a width, so a long wording never pushes the arrival time off)
+        if (noLive) Row(Modifier.widthIn(max = if (car) 132.dp else 121.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudOff, null, tint = c.sub, modifier = Modifier.size(14.dp))
+            val words = L.t("No live traffic")
+            Text(words, color = c.sub, fontSize = if (words.length > 15) (if (car) 12.sp else 11.sp) else if (car) 14.sp else 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 5.dp))
+        } else Text(if (delayMin >= 1) L.t("+{0} min traffic", delayMin) else L.t("time left"), color = if (delayMin >= 1) delayTint(delayMin, c.surface) else c.sub, fontSize = if (car) 16.sp else 14.sp,
             fontWeight = if (delayMin >= 1) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, softWrap = false)
     }
     Column {
-        // (a 12-hour clock, "2:12 PM", is a little smaller so it fits)
-        Text(arrive, color = c.text, fontSize = if (arrive.length > 5) 17.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(dist, color = c.sub, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
+        // (a 12-hour clock, "2:12 PM", is a little smaller so it fits; a car screen is read from further away than a phone, #758)
+        Text(arrive, color = c.text, fontSize = if (arrive.length > 5) (if (car) 19.sp else 17.sp) else if (car) 23.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(dist, color = c.sub, fontSize = if (car) 18.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
 /** The time left big, when you arrive and the distance beside it, then Add stop and End. (Plain figures, so Settings' preview shows it too.) */
 @Composable
-internal fun DockTripFigures(arrive: String, time: String, dist: String, delayMin: Int, stops: Boolean, onAdd: () -> Unit, onEnd: () -> Unit) {
+internal fun DockTripFigures(arrive: String, time: String, dist: String, delayMin: Int, stops: Boolean, onAdd: () -> Unit, noLive: Boolean = false, onEnd: () -> Unit) {
     val c = LocalVw.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         // (the figures take what room is left and are clipped if it isn't enough, so the buttons are never pushed off)
-        Row(Modifier.weight(1f).clipToBounds(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { DockFigures(arrive, time, dist, delayMin) }
+        Row(Modifier.weight(1f).clipToBounds(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { DockFigures(arrive, time, dist, delayMin, noLive) }
         val shape = RoundedCornerShape(19.dp)
         Box(Modifier.size(56.dp).clip(shape).background(c.tile).pressClick(onAdd), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.AddLocationAlt, L.t(if (stops) "Stops" else "Add stop"), tint = c.accent, modifier = Modifier.size(28.dp))
@@ -347,7 +382,7 @@ internal fun DockTripFigures(arrive: String, time: String, dist: String, delayMi
 /** How far the camera is, counting down: read here, so only these figures redraw as you drive. */
 @Composable
 private fun AlertDist(engine: NavEngine, ink: Color) {
-    val d = engine.cameraDist ?: return
+    val d = (if (engine.alert?.kind == "mycam") engine.myDist else engine.cameraDist) ?: return
     Text(Geo.fmtNear(d.toDouble(), engine.imperial), color = ink, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
 }
 
@@ -366,12 +401,12 @@ internal fun DockAlertStrip(engine: NavEngine, car: Boolean = false, hide: Boole
                 // (Android Auto: the speed limit sign follows Speed-limit sign size, like the one beside your speed)
                 AlertSign(a, 38.dp * (if (car && a.kind == "limit") engine.prefs.i(PreferenceKeys.CAR_LIMIT_SIZE, 100).coerceIn(80, 170) / 100f else 1f), onStrip = true)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(a.text, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
-                    if (a.sub.isNotBlank()) Text(a.sub, color = ink.copy(alpha = 0.92f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.text, color = ink, fontSize = if (car) 19.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = if (car) 22.sp else 20.sp)
+                    if (a.sub.isNotBlank()) Text(a.sub, color = ink.copy(alpha = 0.92f), fontSize = if (car) 16.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // (under the words on the car screen: the strip beside the search card can be narrow)
-                    if (a.kind == "camera" && car) AlertDist(engine, ink)
+                    if ((a.kind == "camera" || a.kind == "mycam") && car) AlertDist(engine, ink)
                 }
-                if (a.kind == "camera" && !car) Box(Modifier.padding(start = 10.dp)) { AlertDist(engine, ink) }
+                if ((a.kind == "camera" || a.kind == "mycam") && !car) Box(Modifier.padding(start = 10.dp)) { AlertDist(engine, ink) }
             }
             if (a.voteId.isNotBlank()) Box(Modifier.fillMaxWidth().background(Color(0xFF121922))) { VoteButtons(a.voteId, car) { id, still -> engine.voteShared(id, still) } }
         }
@@ -424,7 +459,7 @@ internal fun DockTrip(engine: NavEngine, portrait: Boolean, roomy: Boolean, open
             else RouteBar(engine, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (portrait) 0.dp else 9.dp), line = true)
         }
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = if (engine.showRouteBar) 5.dp else if (portrait) 0.dp else 14.dp)) {
-            DockTripFigures(e.arrive, Geo.fmtDur(e.secs), Geo.fmtDist(e.dist, engine.imperial), e.delayMin, engine.via.isNotEmpty(), { setOpen(false); engine.stopsEditor = true }) { engine.endRoute() }
+            DockTripFigures(e.arrive, Geo.fmtDur(e.secs), Geo.fmtDist(e.dist, engine.imperial), e.delayMin, engine.via.isNotEmpty(), { setOpen(false); engine.stopsEditor = true }, e.noLive) { engine.endRoute() }
         }
         val more = roomy || open
         if (more || prefs.b(PreferenceKeys.SHEET_NEXT_STOP, false)) NextStopLine(engine, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp))
@@ -504,6 +539,18 @@ internal fun DockInside(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalVw provides flat, content = content)
 }
 
+/** A newer version is out: its card, there without opening the recent places ([folded]: they're not open, where it would be the first thing). */
+@Composable
+private fun DockUpdate(engine: NavEngine, folded: Boolean, modifier: Modifier) {
+    AnimatedVisibility(folded && engine.appUpdate != null && !engine.cruising, enter = fadeIn(tween(200)) + expandVertically(tween(240)), exit = fadeOut(tween(140)) + shrinkVertically(tween(200))) {
+        Box(modifier) { DockInside { AppUpdateCard(engine) } }
+    }
+    // (your next appointment too: looked for here as well, as the recent places aren't there to do it)
+    if (folded && engine.prefs.b(PreferenceKeys.CALENDAR_NEXT, false)) LaunchedEffect(engine.fix != null) { while (true) { engine.refreshPrediction(); kotlinx.coroutines.delay(60_000) } }
+    val next = engine.prediction?.takeIf { it.begin > 0L }
+    if (folded && next != null && !engine.cruising) Box(modifier) { EventCard(engine, next) }
+}
+
 /** Notices (a planned trip, the parked car, updates...) and the recent places, under the search bar. */
 @Composable
 internal fun DockRecents(engine: NavEngine, maxH: Dp, onOffline: (() -> Unit)? = null) {
@@ -511,12 +558,13 @@ internal fun DockRecents(engine: NavEngine, maxH: Dp, onOffline: (() -> Unit)? =
         Column(Modifier.fillMaxWidth().heightIn(max = maxH).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // (a place sent from your phone has its own card at the top of the screen, and a trip to carry on with is just under the search bar)
             NoticeStack(Int.MAX_VALUE, { n -> L.t("{0} more", n) }, onMore = {}, notices = buildList<@Composable () -> Unit> {
+                // (first in the list while it's open; with the list folded it's just under the search bar: see [DockUpdate])
+                add { AppUpdateCard(engine) }
                 add { PlannedCard(engine) }
                 add { ParkedCard(engine) }
                 add { DepartureNudge(engine) }
                 add { SheetGlance(engine) }
                 if (onOffline != null) add { OfflineHealth(engine, onOffline) }
-                add { AppUpdateCard(engine) }
                 add { if (engine.dataUpdates.isNotEmpty()) DataUpdateCard(engine) else PackAgeCard(engine) }
             })
             ImmQuick(engine, showSaved = true, listAlways = true, parked = false, resume = false)
@@ -539,6 +587,7 @@ internal fun DockSearchCard(engine: NavEngine, q: String, bar: @Composable () ->
         } else if (q.isEmpty() && engine.nearbyKind == null) {
             if (find) Box(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp)) { FindRow(engine) }
             if (engine.resume != null) Box(Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 6.dp)) { DockInside { ResumeCard(engine) } }
+            DockUpdate(engine, !open, Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 6.dp))
             AnimatedVisibility(open && !engine.cruising, enter = fadeIn(tween(200)) + expandVertically(tween(240)), exit = fadeOut(tween(140)) + shrinkVertically(tween(200))) {
                 Column {
                     DockLine(Modifier.padding(horizontal = 12.dp))
@@ -652,12 +701,15 @@ private fun DockSaved(engine: NavEngine, maxH: Dp) {
  */
 @Composable
 internal fun DockHome(engine: NavEngine, q: String, bar: (@Composable () -> Unit)?, below: Boolean, media: Boolean, screenH: Dp, resultsMax: Dp,
-                      onPicked: () -> Unit, onOffline: () -> Unit, focusSearch: () -> Unit, onMap: () -> Unit, onSettings: () -> Unit) {
+                      onPicked: () -> Unit, onOffline: () -> Unit, focusSearch: () -> Unit, onMap: () -> Unit, onSettings: () -> Unit,
+                      /** Out of the search, back to Home and Work (the handle and a swipe down, while you type). */
+                      onLeave: () -> Unit = {}) {
     // (typing in the search bar at the top: nothing to show down here)
     if (bar == null && !below) return
     val c = LocalVw.current
     var open by engine::homeSheetOpen
     val cruising = engine.cruising
+    val leave by androidx.compose.runtime.rememberUpdatedState(onLeave)
     // "saved" or "more": what's folded out over the button row
     var part by remember { mutableStateOf("") }
     // (driving off, or moving the map, folds it)
@@ -678,10 +730,10 @@ internal fun DockHome(engine: NavEngine, q: String, bar: (@Composable () -> Unit
     val dens = LocalDensity.current; val ime = WindowInsets.ime
     val imeUp by remember(ime, dens) { derivedStateOf { ime.getBottom(dens) > 0 } }
     Column(Modifier.fillMaxWidth().panel(12.dp, Look.SheetShape, c.surface)
-        .pointerInput(cruising) {
+        .pointerInput(cruising, below) {
             var dragged = 0f
             detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = {
-                if (dragged < -40f && !cruising) { engine.homeTucked = false; open = true } else if (dragged > 40f) { open = false; part = "" }
+                if (!below) { if (dragged > 40f) leave() } else if (dragged < -40f && !cruising) { engine.homeTucked = false; open = true } else if (dragged > 40f) { open = false; part = "" }
             }) { ch, dy: Float -> ch.consume(); dragged += dy }
         }
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
@@ -692,7 +744,7 @@ internal fun DockHome(engine: NavEngine, q: String, bar: (@Composable () -> Unit
         Column(Modifier.fillMaxWidth().then(if (imeUp) Modifier.padding(bottom = 12.dp) else Modifier.footRoom(12.dp))
             .padding(start = 16.dp, end = 16.dp, top = if (bar != null) 0.dp else 12.dp)) {
         if (bar != null) {
-            Box(Modifier.fillMaxWidth().height(20.dp).clickable { if (part.isNotEmpty()) part = "" else if (!cruising) { engine.homeTucked = false; open = !open } }, contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(20.dp).clickable { if (!below) leave() else if (part.isNotEmpty()) part = "" else if (!cruising) { engine.homeTucked = false; open = !open } }, contentAlignment = Alignment.Center) {
                 Box(Modifier.width(44.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(c.sub.copy(alpha = 0.5f)))
             }
             if (engine.results.isNotEmpty()) Box(Modifier.heightIn(max = resultsMax).padding(bottom = 8.dp)) { ImmResults(engine, q, flat = true, onPicked = onPicked) }
@@ -701,6 +753,7 @@ internal fun DockHome(engine: NavEngine, q: String, bar: (@Composable () -> Unit
         if (!below) return@Column
         // (a trip to carry on with: always there, just under the search bar, whether the recent places are open or not)
         if (bar != null && engine.resume != null) Box(Modifier.padding(top = 9.dp)) { DockInside { ResumeCard(engine) } }
+        if (bar != null) DockUpdate(engine, !open || part.isNotEmpty(), Modifier.padding(top = 9.dp))
         val gap = Modifier.padding(top = if (bar != null) 9.dp else 0.dp)
         if (engine.cruisePillWanted) Box(gap.fillMaxWidth(), contentAlignment = Alignment.Center) { CruisePill(engine) }
         if (media) Box(gap) { DockInside { MediaBar() } }

@@ -79,13 +79,15 @@ class ScreenFitTest {
     }
 
     @Test fun defaultSizeMatchesAndroidAutosOwn() {
-        for (name in listOf("7-inch 800x480", "7-inch 1024x600", "1280x720", "1280x720 sharp", "1920x1080", "1920x1080 low dpi", "small screen, high dpi")) {
+        for (name in listOf("7-inch 800x480", "7-inch 1024x600", "1280x720", "1280x720 sharp", "1920x1080", "1920x1080 low dpi")) {
             val s = cars.first { it.name == name }
             val px = ScreenFit.carUnitPx(s.wPx, s.hPx, s.dpi) * drawnAt100(s)
             val aa = ScreenFit.aaDpPx(s.wPx, s.hPx, s.dpi)
             assertEquals(name, 1f, px / aa, 0.03f)
         }
         assertEquals(2f, ScreenFit.carAutoScale(800, 480, 160), 0.001f)
+        // (a small screen that says it's sharp: held back, so words on the cards aren't cut short)
+        assertTrue(800f / (ScreenFit.carUnitPx(800, 480, 240) * ScreenFit.carAutoScale(800, 480, 240)) >= ScreenFit.MIN_WIDE_UNITS - 1f)
         assertEquals(1f, ScreenFit.carAutoScale(1920, 1080, 160), 0.001f)
         for (s in cars) assertTrue(s.name, ScreenFit.carAutoScale(s.wPx, s.hPx, s.dpi) in 1f..ScreenFit.AUTO_MAX)
     }
@@ -263,5 +265,26 @@ class ScreenFitTest {
         assertTrue(ScreenFit.arrowShift(listOf(none, none, none), false) > 0.05)
         assertTrue(ScreenFit.arrowShift(listOf(none, none, dock), false) > 0.05)
         assertTrue(ScreenFit.arrowShift(listOf(none, none, none), true) < -0.05)
+    }
+
+    /** The car screen's speed: beside Android Auto's buttons while they are up, in the corner once they hide (areas from CroniX-Business's log, #757). */
+    @Test fun carSpeedGoesBackIntoItsCorner() {
+        // 800x480 at 160 dpi, never told that the buttons hid
+        assertEquals(84f, ScreenFit.speedRight(800f, 716f, 84f, 716f, 1f, true), 0.1f)
+        assertEquals(8f, ScreenFit.speedRight(800f, 716f, 84f, 716f, 1f, false), 0.1f)
+        // told that they hid, but not that they came back
+        assertEquals(84f, ScreenFit.speedRight(800f, 792f, 8f, 716f, 1f, true), 0.1f)
+        // 1280x720 at 240 dpi, told both times: as before
+        assertEquals(126f, ScreenFit.speedRight(1280f, 1154f, 126f, 1154f, 1.5f, true), 0.1f)
+        assertEquals(12f, ScreenFit.speedRight(1280f, 1268f, 12f, 1154f, 1.5f, false), 0.1f)
+        // something else on the right (no row of buttons along the top), or a size not known: kept clear of
+        assertEquals(84f, ScreenFit.speedRight(800f, 716f, 0f, 0f, 1f, false), 0.1f)
+        assertEquals(84f, ScreenFit.speedRight(800f, 716f, 84f, 0f, 0f, false), 0.1f)
+    }
+
+    /** The row of buttons over the route choice, against a photo of one (about 457 dp), and never thought narrower than it is. */
+    @Test fun routeButtonsRow() {
+        val w = ScreenFit.stripWidth(listOf("Start", "Demo", "Next route", "Cancel"))
+        assertTrue("$w", w in 457f..530f)
     }
 }

@@ -66,7 +66,7 @@ object BuildingMesh {
     class Blocks(val n: Int, val at: IntArray, val box: FloatArray)
     const val GRID = 8
     /** [homes]: a few of the houses, for seasonal decorations (see [Homes]). */
-    class Mesh(val chunks: List<Chunk>, val buildings: Int, val homes: FloatArray = FloatArray(0))
+    class Mesh(val chunks: List<Chunk>, val buildings: Int, val homes: FloatArray = FloatArray(0), val ground: BuiltGround? = null)
 
     // ---------- reading a vector tile (Mapbox Vector Tile, protocol buffers) ----------
 
@@ -199,6 +199,21 @@ object BuildingMesh {
     }
 
     /** The geometry's lines, each as x, y pairs. */
+    /** The spots of a point feature, as x, y pairs. */
+    internal fun points(g: Pb): IntArray {
+        val out = IntArrayList(); var x = 0; var y = 0
+        while (g.more()) {
+            val c = g.varint().toInt()
+            if (c and 7 != 1) break
+            for (i in 0 until (c ushr 3)) {
+                val dx = g.varint().toInt(); val dy = g.varint().toInt()
+                x += (dx ushr 1) xor -(dx and 1); y += (dy ushr 1) xor -(dy and 1)
+                out.add(x); out.add(y)
+            }
+        }
+        return out.toArray()
+    }
+
     internal fun lines(g: Pb): List<IntArray> {
         val out = ArrayList<IntArray>(); var x = 0; var y = 0; var cur = IntArrayList()
         while (g.more()) {
@@ -344,6 +359,7 @@ object BuildingMesh {
             private fun place(v: Double, eW: Double) = ((v / eW + 1) / 2 * GRID).toInt().coerceIn(0, GRID - 1)
         }
         val plots = ArrayList<Plot>(blds.size)
+        val ground = if (simple) null else BuiltGround(extent * unit / 2)
         for (b in blds) {
             val rings = ArrayList<DoubleArray>(b.rings.size)
             for ((k, r) in b.rings.withIndex()) {
@@ -354,6 +370,7 @@ object BuildingMesh {
             }
             if (rings.isEmpty()) continue
             if (minArea > 0.0 && Math.abs(areaD(rings[0])) < minArea) continue
+            if (b.base < 2.0) ground?.add(rings)   // (landmarks too)
             if (skip(rings[0])) continue
             val area = Math.abs(areaD(rings[0])); val tone0 = ((rings[0][0] * 7.31 + rings[0][1] * 3.17).let { Math.abs(it * 1000.0).toLong() } % 256).toInt()
             val whole = Plot(b, rings, area, tone0, eW)
@@ -453,7 +470,7 @@ object BuildingMesh {
             nb++
         }
         close()
-        return Mesh(chunks, nb, homes)
+        return Mesh(chunks, nb, homes, ground)
     }
 
     /**

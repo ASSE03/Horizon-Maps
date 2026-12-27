@@ -15,6 +15,10 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 ---
 
 ## General
+
+Long pages open with their basics, and any setting you've changed. **More settings** at the bottom of the page opens the rest.
+
+- **Show all settings**: every page shows all of its settings straight away.
 *Language and units*
 
 - **Language**: the whole app, directions and Android Auto. *Phone's language* uses English when the phone's isn't one of these. **Missing your language?** asks for it on GitHub.
@@ -66,6 +70,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 
 **Zoom**
 - **Default zoom**: your zoom when not on a route. Or zoom with + and − on the map and tap *Make this my default*.
+- **Distance behind the car**: *Further*, *Usual*, *Closer* or *Closest*: how closely the map follows you on a route. It still comes in for turns and lanes.
 - **Auto zoom**: zooms out at speed and in at junctions. Off keeps one steady zoom, which + and − still change.
 - **Keep my zoom while driving**: the zoom you choose with pinch, + or − stays until you change it. Off, the map goes back to zooming by itself after a few seconds.
 
@@ -76,13 +81,13 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 - **Junction zoom**: *Further*, *Usual*, *Closer* or *Closest*: how close the map comes in for turns, lanes and junctions.
 
 **Tilt**
-- **Tilt on a wide screen**, **Tilt on a tall screen**, **Tilt on Android Auto**: how steep the 3D view is on each kind of screen. Higher shows further ahead (more for a slow unit to draw).
+- **Tilt on a wide screen**, **Tilt on a tall screen**, **Tilt on Android Auto**: how steep the 3D view is on each kind of screen, 30° to 80°. The sky shows from about 70°. Higher shows further ahead (more for a slow unit to draw).
 - **Flatten the map to 2D at turns**: the view eases down to a flat map at junctions and roundabouts, then tilts back up.
 - **Tilt with speed**: flatter when slow, a longer view at speed.
 
 **When stopped**
 - **Traffic overview when stopped**: after 30 seconds stopped, the map pulls back to a top-down view of the traffic round you, and back when you move off.
-- **Circle the car when stopped**: the camera slowly circles your car instead. **Start after** (15 s, 30 s or 1 min), **Circling speed** and **Direction**. More work for a slow head unit.
+- **Circle the car when stopped**: the camera slowly circles your car instead. **Start circling after** (15 s, 30 s or 1 min), **Circling speed** and **Circling direction**. More work for a slow head unit.
 
 ## 3D & light
 *Buildings, trees, shadows, moon*
@@ -98,7 +103,8 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 - **Sloped roofs**: houses near you have sloped roofs instead of flat ones.
 - **3D landmarks**: detailed models of well-known buildings, bridges and stadiums.
 - **Trees in parks**: 3D trees from OpenStreetMap, close in. Off is lighter for a slow head unit.
-- **Seasonal decorations** (with Trees in parks on): snow, lights and presents at Christmas (and Santa may fly over at night), hearts for Valentine's Day, blossom in spring, eggs at Easter, autumn leaves, and pumpkins at Halloween, some of them outside houses. To look at another season, open the Map test screen (Performance).
+- **Seasonal decorations** (with Trees in parks on): snow, lights and presents at Christmas (1 to 31 December; Santa may fly over at night until Christmas Day), hearts for Valentine's Day, blossom in spring, eggs at Easter (from the Monday before Good Friday to Easter Monday), autumn leaves, and pumpkins at Halloween (16 October to 1 November), some of them outside houses. To look at another season, open the Map test screen (Performance).
+- **Sky that matches the weather**: blue sky and clouds above the horizon, grey when it's overcast or raining, with evening and night clouds too. You see it once the map is tilted about 70° or more. Off: the plain sky.
 - **Night sky in 3D**: twinkling stars above the horizon after dark, once the map is tilted right back.
 
 **3D street furniture**
@@ -110,7 +116,6 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 
 - **Live weather**: checks the weather where you are every 10 minutes. Everything below needs it.
 - **Rain on the map**, **Snow on the map**: heavier in a downpour or storm.
-- **Glassy raindrops**: each drop bends the map behind it, like real water. It starts on for fast phones and off for head units and slower phones, where it could make the map jerky. You can switch it either way.
 - **Fog and mist on the map**: a pale wash and a thick haze in fog or mist. Off shows them as a plain overcast day.
 - **Haze towards the horizon**: the sky matches the weather (grey when overcast, thicker in rain).
 - **Weather advice**: a quiet note in heavy rain, snow, fog or ice when you're near the limit.
@@ -159,6 +164,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 
 **Route line**
 - **Route line colour** and **Alternative route line colour**.
+- **Route line at night**: **Bright**, or **Softer** or **Dark** to take the glare off a dark map. Works with every colour; the day map stays the same.
 - **3D flags**: a tall flag at your destination and smaller ones at stops.
 - **Turn arrow on the route**: a white arrow through the next junction or roundabout.
 - **Chevrons along the route**, **Route glow** (a soft glow round the line; off is lighter work) and **Flowing light along the route**.
@@ -171,7 +177,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 - **Road signs on the turn card**: the road number and the exit number as small signs.
 - **Living turn card**: grows and glows as the turn gets close.
 - **Lane guidance on the turn card**, and **Lane guidance style**: *Road picture* or *Classic strip*.
-- **Next turn on the turn card**: the turn after the next one, only when it comes straight after, always or off. **Shown as** a line under the card or a small arrow.
+- **Next turn on the turn card**: the turn after the next one, only when it comes straight after, always or off. **How the next turn shows**: a line under the card or a small arrow.
 - **Full turn card when the turn is far off**: off shows one slim line while the turn is still far off, so more map shows.
 
 **Lanes and junctions**
@@ -199,11 +205,12 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 *Speedometer, limits, warnings*
 
 **Speedometer**
-- **Your speed next to the limit**, **Speedometer ring** (Classic theme: fills towards the limit, amber then red), **Big speed limit sign** (the limit big, your speed small) and **Speed limit and speedometer size**.
+- **Your speed next to the limit**, **Speedometer ring** (fills towards the limit, amber then red), **Big speed limit sign** (the limit big, your speed small) and **Speed limit and speedometer size**.
 
 **Speed limits**
 - **Show speed limits**: off hides the limit sign, the warnings for going over it and the limit signs on the map.
 - **Upcoming speed limits**: the next limit on your route, on the map where it changes and as a small sign with its distance, from about half a mile away. When several changes come less than half a mile apart, up to three are shown.
+- **Next limit beside your speed**: the next limit small beside your speed as well. Off shows it only as a sign on the route.
 - **Show estimated limits**: where no limit is mapped, the usual one for that kind of road (greyed out). Off shows no sign.
 
 **Over the limit**
@@ -216,7 +223,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 - **Top speed alert**: a beep when you reach a speed you choose, whatever the limit. **Say "Slow down" at top speed** adds the words.
 
 **When the limit changes**
-- **Say when the limit changes** and **How** (chime, voice or both). A new limit is said only when it's lower than the one before, unless **Also when it goes up** is on.
+- **Say when the limit changes** and **How limit changes are said** (chime, voice or both). A new limit is said only when it's lower than the one before, unless **Also say when the limit goes up** is on.
 - **Pop-up when the limit changes**: the banner with the new limit. Off leaves just the sign by your speedometer.
 
 ## Layout & buttons
@@ -239,6 +246,7 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 
 **While driving**
 - **Where the road name goes**: under the arrow, at the bottom or off. **Road name when driving without a route**, and **Heading next to the road name** ("Heading E").
+- **Town or district after the road name**: on a second line under the road, for streets that run through more than one town. Off to begin with. It needs no key; the first time you drive in an area it needs a signal.
 - **Clock on the map**: the time with the speedometer, handy when the status bar is covered.
 - **Lock typing while driving**: voice search still works.
 - **Media controls**: back, play / pause and next at the bottom of the screen while music plays, from any app.
@@ -248,12 +256,14 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 *Cameras, hazards, zones, reports*
 
 **Cameras**
-- **Speed cameras**: spoken and on-screen warnings. **How** picks chime and voice, voice only, chime only or the screen only, and **Camera pop-up** turns the banner on or off (the camera badge on the map shows either way).
+- **Speed cameras**: spoken and on-screen warnings. **How cameras warn you** picks chime and voice, voice only, chime only or the screen only, and **Camera pop-up** turns the banner on or off (the camera badge on the map shows either way).
 - **Off where they're banned**: switches off by itself in France, Germany and Switzerland, which don't allow camera warnings.
+- **My cameras and zones**: speed cameras and speed-check zones you add yourself, kept on this unit and never shared. Add one from the Report button as you pass it, or tap a spot on the map. For a zone, tap once where it starts and again where it ends. Here you can switch their warnings off, change or delete them, and save or load a copy. They follow **Off where they're banned** too.
 - **Average speed checks**: shows your average against the limit.
 
 **Hazards**
 - **Other warnings as pop-ups**: schools, speed bumps, average speed checks, weather and the rest. Off, only speed cameras, sharp bends and traffic jams pop up (the rest are still said or chimed).
+- **Welcome to a new state or country**: a message when you cross into another state, region or country, with the usual speed limits and emergency number for a country. Said out loud too while navigating. In countries with very small regions, only the country is announced.
 - **Roadworks and incidents**, **Roadworks warnings** (off stops the roadworks warning line and voice; accidents and closures still warn) and **Police warnings** (the same, for police directing traffic).
 - **Wrong-way warning**: if you turn the wrong way into a one-way street.
 - **Speed bumps**, **Sharp bends** (striped yellow on the route, with a comfortable speed before each), **Schools at school-run times**, **Level crossings and fords**.
@@ -327,6 +337,10 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 
 **Under the search bar**
 - **Suggest where you're going**: guesses your destination, with the live journey time, including home and work at your usual times.
+
+**Contacts and calendar** (names and appointments stay on the device; only the address is looked up)
+- **Find contacts in search** (GitHub version): type a name to go to their saved address. Off until you switch it on. In the Google Play version, use Choose from contacts in Add a place instead.
+- **Show my next appointment**: from 3 hours before, an appointment with an address shows with when to leave. Off until you switch it on.
 - **Search as a button**: with no route, a round search button in the corner instead of the search bar, so the arrow sits in the middle.
 - **Home button**, **Work button**, **Your places next to Home and Work** (the starred ones), **Recent places under the search bar**.
 - **Shortcuts under the search bar**: buttons for fuel, charging, groceries, food, coffee, parking, toilets, services, your places and your tracks.
@@ -401,7 +415,8 @@ Contents: [General](#general) · [Screen & theme](#screen--theme) · [Map look](
 **Sizes on the car screen**
 - **Car screen size**: *Compact*, *Standard*, *Large* or *Extra large*, quick choices for the overall size.
 - **Overall size on the car screen**, **Speedometer and speed-limit sign size** and **Speed-limit sign size**.
-- **Advanced car-screen sizes**: **Card size**, **Turn arrow size**, **Turn card width**, **Turn card height**, **Button size**, **Bar height** (the search bar), **Text size**, **Navigation arrow size** and **Road name size**.
+- **Full turn card when the turn is far off** (on): the turn card stays the same size; off shows one slim line while the turn is still far off.
+- **Card size**, **Turn arrow size**, **Turn card width**, **Turn card height**, **Button size**, **Bar height** (the search bar), **Text size**, **Navigation arrow size** and **Road name size**.
 
 ## Performance
 *Smoothness on slower head units, demo*

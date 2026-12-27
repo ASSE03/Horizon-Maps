@@ -20,7 +20,9 @@ data class Step(val off: Double, val maneuver: String, val street: String, val m
      *  turn arrow; null when the route data doesn't say. */
     val sides: List<Double>? = null,
     /** The road number (169, E39) when the road has a name too, shown beside the name; never spoken (desko1973, #297). */
-    val ref: String = "")
+    val ref: String = "",
+    /** At a roundabout: how far you turn between the road in and the road out (degrees, right above 0); 0 when not known. */
+    val rbTurn: Double = 0.0)
 /**
  * A place found or saved. [web]: its website when the search gave one (for its logo; not saved with favourites). [onStreet]: the
  * search service gave the point on the street in front of it (an address's entrance), so it needn't be looked for again.
@@ -67,6 +69,9 @@ class Route(
     @Volatile var tunnels: List<Pair<Double, Double>> = emptyList()
     /** Posted speed limits along the route from TomTom's road data (empty when the route came without them, e.g. offline). */
     @Volatile var limits: List<LimitSec> = emptyList()
+    /** Closed stretches it still goes along, as (from, to) metres: the traffic service's own, and from the closures reported since. */
+    @Volatile var closed: List<Pair<Double, Double>> = emptyList()
+    @Volatile var closedInc: List<Pair<Double, Double>> = emptyList()
     /** Incidents on the route that came with it (Mapbox routes carry them; TomTom's are looked up separately). */
     @Volatile var incidents: List<Incident> = emptyList()
     /** Planned for a lorry: "full" (every measurement used: TomTom or offline), "partial" (Mapbox: height, width and weight only),
@@ -74,6 +79,8 @@ class Route(
     @Volatile var lorry: String = ""
     /** Which service planned it ("mapbox", "tomtom"; "" offline). */
     @Volatile var from: String = ""
+    /** Planned from the device's own roads, with no live traffic in it: the trip card says so. (False once fresh traffic is copied on.) */
+    @Volatile var noLive: Boolean = false
     /** One of your own saved routes (Settings › Places & trips › My routes, #321): its name ("" for a normal route), its id, and the
      *  points along it the route goes through. */
     @Volatile var mine: String = ""
@@ -98,7 +105,7 @@ class Route(
     /** The same route taking [secs] (no live traffic), with everything else kept. */
     fun withTime(secs: Double): Route {
         val n = Route(pts, cum, steps, len, secs, 0.0, lanes, sev)
-        n.unknown = unknown; n.delays = delays; n.segmentTimes = segmentTimes.copyOf(); n.tunnels = tunnels; n.limits = limits; n.incidents = incidents; n.lorry = lorry; n.from = from; n.simpler = simpler
+        n.unknown = unknown; n.noLive = noLive; n.delays = delays; n.segmentTimes = segmentTimes.copyOf(); n.tunnels = tunnels; n.limits = limits; n.closed = closed; n.closedInc = closedInc; n.incidents = incidents; n.lorry = lorry; n.from = from; n.simpler = simpler
         n.minorM = minorM; n.mainRoads = mainRoads; n.toll = toll; n.tollIn = tollIn; n.noToll = noToll
         n.baseTime = if (baseTime > 0) baseTime else time
         return n
@@ -218,6 +225,17 @@ object Geo {
             u.contains("RIGHT") -> "tournez à droite"
             else -> "continuez"
         }
+    }
+
+    /** The turn name for a roundabout you leave [turn] degrees round from the way you came in (right above 0). */
+    fun roundName(turn: Double) = if (turn > 135 || turn < -135) "ROUNDABOUT_BACK" else if (turn > 25) "ROUNDABOUT_RIGHT" else if (turn < -25) "ROUNDABOUT_LEFT" else "ROUNDABOUT_CROSS"
+
+    /** How far a route turns at a roundabout it enters at point [a] of [pts] and leaves at [b]: from the road in to the road out, about 30 m each. */
+    fun roundTurn(pts: List<LL>, a: Int, b: Int): Double {
+        if (a <= 0 || b <= a || b >= pts.size - 1) return 0.0
+        fun away(from: Int, step: Int): LL { var i = from; while (i + step in pts.indices) { i += step; if (dist(pts[from], pts[i]) >= 30.0) break }; return pts[i] }
+        fun brg(p: LL, q: LL) = Math.toDegrees(Math.atan2((q.lon - p.lon) * Math.cos(Math.toRadians(p.lat)), q.lat - p.lat))
+        return (brg(pts[b], away(b, 1)) - brg(away(a, -1), pts[a]) + 900.0) % 360.0 - 180.0
     }
 
     private fun laneFits(dir: String, maneuver: String): Boolean {
@@ -681,7 +699,7 @@ object TomTomRest {
     /** What to ask TomTom's search for each kind of place. */
     private fun poiQuery(kind: String) = when (kind) {
         "fuel" -> "petrol station"; "charging" -> "electric vehicle station"; "parking" -> "parking"
-        "food" -> "restaurant"; "coffee" -> "cafe"; "groceries" -> "supermarket"; "toilets" -> "toilet"; "services" -> "rest area"; else -> kind
+        "food" -> "restaurant"; "coffee" -> "cafe"; "groceries" -> "supermarket"; "toilets" -> "toilet"; "services" -> "rest area"; else -> PlaceWords.of(kind)?.tomtom ?: kind
     }
 
     private fun poiResult(x: JSONObject, kind: String, from: LL): Nearby? {
@@ -689,7 +707,7 @@ object TomTomRest {
         val p = LL(pos.getDouble("lat"), pos.getDouble("lon"))
         val poi = x.optJSONObject("poi")
         val addr = x.optJSONObject("address")
-        val name = poi?.optString("name")?.takeIf { it.isNotBlank() } ?: Overpass.kindLabel(kind)
+        val name = poi?.optString("name")?.takeIf { it.isNotBlank() } ?: PlaceWords.title(kind) ?: Overpass.kindLabel(kind)
         if (kind == "parking" && !PublicParking.nameOk(name)) return null
         val extra = ArrayList<String>()
         poi?.optJSONArray("brands")?.optJSONObject(0)?.optString("name")?.takeIf { it.isNotBlank() && !name.contains(it, true) }?.let { extra += it }
@@ -920,7 +938,7 @@ object TomTomRest {
                 if (rx == 0) fromExit += it
                 // These are all drawn as a roundabout (never a plain turn arrow): the angle just says which way the exit points
                 val ang = i.optDouble("turnAngleInDecimalDegrees", 0.0)
-                man = if (ang > 135 || ang < -135) "ROUNDABOUT_BACK" else if (ang > 25) "ROUNDABOUT_RIGHT" else if (ang < -25) "ROUNDABOUT_LEFT" else "ROUNDABOUT_CROSS"
+                man = Geo.roundName(ang)
             }
             Step(
                 if (i.has("routeOffsetInMeters")) i.getDouble("routeOffsetInMeters") else i.optDouble("offsetInMeters", 0.0),
@@ -929,6 +947,7 @@ object TomTomRest {
                 rx, i.optString("exitNumber"), i.optString("signpostText"),
                 // the road number (E39, 169) beside the name, as on Mapbox's routes (desko1973, #371)
                 ref = i.optJSONArray("roadNumbers")?.optString(0).orEmpty().trim().let { n -> if (street.isNotBlank() && !n.equals(street, true) && n.length <= 8) n else "" },
+                rbTurn = if (man.startsWith("ROUNDABOUT")) i.optDouble("turnAngleInDecimalDegrees", 0.0) else 0.0,
             )
         }
         // A roundabout can come as two instructions, one entering it (with the exit number) and one for leaving it, a few metres on, which
@@ -943,6 +962,7 @@ object TomTomRest {
         val laneSecs = ArrayList<LaneSec>()
         val sev = IntArray(max(0, pts.size - 1))
         val delays = ArrayList<DelaySeg>()
+        val shut = ArrayList<Pair<Double, Double>>()
         try {
             val secs = r.optJSONArray("sections") ?: JSONArray()
             for (n in 0 until secs.length()) {
@@ -960,6 +980,7 @@ object TomTomRest {
                 // how many times longer the stretch takes than it would with no traffic
                 val slow = if (crawl > 1.0 && segLen > 50) { val t = segLen / (crawl / 3.6); if (t - delay > 1.0) t / (t - delay) else 3.0 } else 1.0
                 val closed = cat.equals("ROAD_CLOSURE", true)
+                if (closed && b > a) shut += cum[a] to cum[b]
                 val level = when {
                     closed || mag == 3 || (delay >= 45.0 && (slow >= 2.2 || perKm >= 100.0)) || (crawl in 0.0..12.0 && segLen > 150 && delay >= 40.0) -> 2
                     (delay >= 20.0 && (slow >= 1.35 || perKm >= 40.0)) || (mag == 2 && delay >= 20.0) -> 1
@@ -1025,7 +1046,7 @@ object TomTomRest {
                 TollPolicy.Sec(it.optString("sectionType"), it.optInt("startPointIndex", -1), it.optInt("endPointIndex", -1), it.optString("countryCode")) })
         } catch (e: Exception) { emptySet() }
         val len = s?.optDouble("lengthInMeters", 0.0)?.takeIf { it > 0 } ?: cum.lastOrNull() ?: 0.0
-        return Route(pts, cum, steps, len, s?.optDouble("travelTimeInSeconds", 0.0) ?: 0.0, s?.optDouble("trafficDelayInSeconds", 0.0) ?: 0.0, laneSecs, sev).also { it.tunnels = tunnelSecs; it.delays = delays; it.limits = limits; it.toll = toll; it.tollIn = tollIn }
+        return Route(pts, cum, steps, len, s?.optDouble("travelTimeInSeconds", 0.0) ?: 0.0, s?.optDouble("trafficDelayInSeconds", 0.0) ?: 0.0, laneSecs, sev).also { it.tunnels = tunnelSecs; it.delays = delays; it.closed = shut; it.limits = limits; it.toll = toll; it.tollIn = tollIn }
     }
 }
 

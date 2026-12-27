@@ -179,11 +179,20 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetChoice("st-clut", "Texte du combiné", listOf("-1" to "Plus petit", "0" to "Normal", "1" to "Plus grand", "2" to "Très grand"),
                                 prefs.i(PreferenceKeys.CLUSTER_TEXT, 0).coerceIn(-1, 2).toString()) { prefs.put(PreferenceKeys.CLUSTER_TEXT, it.toInt()) }
                         }
+                        if (cluster) item {
+                            val v = prefs.i(PreferenceKeys.CLUSTER_ARROW, 100).coerceIn(50, 200)
+                            SetStepper("st-cluarrow", L.t("Driver's display arrow size"), "$v%", { prefs.put(PreferenceKeys.CLUSTER_ARROW, (v - 10).coerceAtLeast(50)) }, { prefs.put(PreferenceKeys.CLUSTER_ARROW, (v + 10).coerceAtMost(200)) })
+                        }
                         // where the turn card sits on the driver's display (− up, + down), clear of the car's own pictures (#566)
                         if (cluster) item {
                             val cp = prefs.i(PreferenceKeys.CLUSTER_CARD_POS, 0).coerceIn(0, 100)
                             SetStepper("st-clucard", L.t("Driver's display card"), if (cp == 0) L.t("Top") else if (cp == 100) L.t("Bottom") else "$cp%",
                                 { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp - 10).coerceAtLeast(0)) }, { prefs.put(PreferenceKeys.CLUSTER_CARD_POS, (cp + 10).coerceAtMost(100)) })
+                        }
+                        // how closely the map follows you on a route
+                        item {
+                            SetChoice("st-rz", L.t("Distance behind the car"), ROUTE_ZOOM_CHOICES.map { it.first to L.t(it.second) },
+                                prefs.s(PreferenceKeys.ROUTE_ZOOM, "0")) { prefs.put(PreferenceKeys.ROUTE_ZOOM, it) }
                         }
                         // how close the map zooms in for turns and junctions (also in the phone's Settings)
                         item {

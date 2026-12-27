@@ -275,6 +275,8 @@ object OfflineRouter {
             if (!fetch(d, extras, name, progress) && (extras == base || !fetch(d, base, name, progress)))
                 progress("Pas encore de $name : ${if (name == "limits.bin") "les limitations" else "les radars"} seront cherchés en ligne")
         }
+        // the area's lanes, for lane guidance and the lanes on the map without a signal
+        LanePack.download(d, progress)
         // the extra 3D buildings of the area (the rest is here already, and works without them)
         ExtraBuildings.download(d, progress)
         invalidate()
@@ -887,7 +889,7 @@ object OfflineRouter {
         val r = rs.firstOrNull() ?: return rs
         // A route can be deliberately stopped at the edge of downloaded coverage, or discovered to end
         // well short of the destination. In either case it must not announce arrival.
-        if (r.pts.isNotEmpty() && Geo.dist(r.pts.last(), to) > 1500.0) endsShort = true
+        if (r.pts.isNotEmpty() && Geo.dist(r.pts.last(), to) > OfflineRouteCoveragePolicy.SHORT_M) endsShort = true
         if (endsShort) {
             val steps = r.steps.filterNot { it.maneuver.startsWith("ARRIVE") }
             return listOf(Route(r.pts, r.cum, steps, r.len, r.time, r.delay, r.lanes, r.sev))
@@ -1218,16 +1220,24 @@ object OfflineRouter {
         val cum = DoubleArray(pts.size)
         for (i in 1 until pts.size) cum[i] = cum[i - 1] + Geo.dist(pts[i - 1], pts[i])
         val steps = ArrayList<Step>()
-        for ((base, m) in mans) {
+        for ((at, bm) in mans.withIndex()) {
+            val (base, m) = bm
             val exits = m.optInt("roundabout_exit_count", 0)
-            val man = manText(m.optInt("type", 0), exits) ?: continue
+            var man = manText(m.optInt("type", 0), exits) ?: continue
             val gi = (base + m.optInt("begin_shape_index", 0)).coerceIn(0, pts.size - 1)
+            // (a roundabout's way out from its shape: the first exit is on the right where they drive on the right)
+            var turn = 0.0
+            if (man.startsWith("ROUNDABOUT")) mans.getOrNull(at + 1)?.let { (b2, x) ->
+                if (x.optInt("type", 0) != 27) return@let
+                turn = Geo.roundTurn(pts, gi, (b2 + x.optInt("begin_shape_index", 0)).coerceIn(0, pts.size - 1))
+                if (turn != 0.0) man = Geo.roundName(turn)
+            }
             val names = m.optJSONArray("street_names")
             val street = if (names != null && names.length() > 0) names.optString(0) else ""
             val sign = m.optJSONObject("sign")
             val exitNo = sign?.optJSONArray("exit_number_elements")?.optJSONObject(0)?.optString("text").orEmpty()
             val toward = sign?.optJSONArray("exit_toward_elements")?.optJSONObject(0)?.optString("text").orEmpty()
-            steps += Step(cum[gi], man, street, m.optString("instruction"), if (man.startsWith("ROUNDABOUT")) exits else 0, exitNo, toward)
+            steps += Step(cum[gi], man, street, m.optString("instruction"), if (man.startsWith("ROUNDABOUT")) exits else 0, exitNo, toward, rbTurn = turn)
         }
         val sum = trip.optJSONObject("summary")
         val len = (sum?.optDouble("length", 0.0) ?: 0.0) * 1000.0

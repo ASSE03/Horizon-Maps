@@ -45,7 +45,6 @@ internal object PreferenceKeys {
     const val RAIN_EFFECTS = "rainfx"
     /** Settings > Weather: which kinds of weather are shown on the map (with live weather on). */
     const val WX_RAIN = "wxrain"
-    const val GLASS_RAIN = "glassrain"
     const val WX_SNOW = "wxsnow"
     const val WX_FOG = "wxfog"
     const val MAP_FPS = "mapfps"
@@ -75,6 +74,8 @@ internal object PreferenceKeys {
     /** The full turn card (distance and exit on top, road under it) however far off the turn is, not one slim line beyond about 2 km (desko1973 #574). */
     const val TURN_FULL_FAR = "turnfullfar"
     const val TURN_WIDTH = "turnwidth"
+    /** The same on Android Auto, where it's on unless turned off (fahadfadi #743). */
+    const val CAR_TURN_FULL_FAR = "carturnfullfar"
     const val CAR_TURN_ARROW = "carturnarrow"
     const val CAR_TURN_HEIGHT = "carturnheight"
     const val CAR_TURN_WIDTH = "carturnwidth"
@@ -114,6 +115,7 @@ internal object PreferenceKeys {
     const val LIVE_ALTERNATIVES = "livealts"
     const val ALT_ROUTE_COLOUR = "altroutecolour"
     const val ROUTE_COLOUR = "routecolour"
+    const val ROUTE_NIGHT = "routenight"
     const val FASTER_ROUTE = "fasterroute"
     const val CAMERA_WARNINGS = "cameras"
     /** How speed cameras are warned about (#436): "both" (chime and voice), "voice", "chime" or "silent" (the screen only). */
@@ -190,6 +192,8 @@ internal object PreferenceKeys {
     const val JUNCTION_VIEW = "junctionview"
     /** How close the lane view and junction close-up come in: "-1" further, "0" usual, "1" closer, "2" closest (#415). */
     const val JUNCTION_ZOOM = "junctionzoom"
+    /** How closely the map follows you on a route: -1 further, 0 usual, 1 closer, 2 closest. */
+    const val ROUTE_ZOOM = "routezoom"
     /** Keeps the map close behind you, lane markings showing, the whole way on a route, not just near junctions (karthikeyansr-lgtm #573). Off by default. */
     const val CLOSE_VIEW = "closeview"
     const val PERFORMANCE_METER = "perfmeter"
@@ -226,6 +230,9 @@ internal object PreferenceKeys {
     const val BRIGHT = "bright"
     const val BUMPS = "bumps"
     const val CAMBANOBEY = "cambanobey"
+    /** Your own cameras and speed-check zones ([MyCams]): the list, and whether they're shown and warned about. */
+    const val MY_CAM_LIST = "mycamlist"
+    const val MY_CAMS = "mycams"
     /** Countries whose "camera alerts are off here" message has already been shown (comma-separated codes): it's said once, ever. */
     const val CAMBAN_SEEN = "cambanseen"
     const val CARSCALE = "carscale"
@@ -239,6 +246,10 @@ internal object PreferenceKeys {
     const val CRUISE_HEADING = "cruise_heading"
     /** Where the road name goes while driving: "arrow" (under your arrow), "bottom" (a steady pill at the bottom) or "off" (#582). */
     const val ROAD_NAME_AT = "roadnameat"
+    /** The town or district on a second line under the road name ([Towns], #513). Off unless switched on. */
+    const val ROAD_AREA = "roadarea"
+    const val WELCOME = "welcome"
+    const val ALL_SETTINGS = "allsettings"
     /** Petrol stations, chargers and car parks as their own icons on the map, which stay on while driving (#577). */
     const val POI_FUEL = "poifuel"
     const val POI_EV = "poiev"
@@ -305,6 +316,8 @@ internal object PreferenceKeys {
     const val POLICE_WARN = "policewarn"
     const val POLICEREP = "policerep"
     const val PREDICT = "predict"
+    const val CALENDAR_NEXT = "calnext"
+    const val FIND_CONTACTS = "findcontacts"
     const val QUICKLIST = "quicklist"
     /** Turn card colour: green (usual), black, grey, navy, purple. */
     const val TURN_CARD_COLOUR = "turncardcolour"
@@ -353,6 +366,8 @@ internal object PreferenceKeys {
     const val ALPR_CAMS = "alprcams"
     /** The map on the driver's display (Android Auto's instrument cluster), on cars that offer it. */
     const val CLUSTER_MAP = "clustermap"
+    /** Your arrow's own size on the driver's display, in percent (it used to follow the car screen's Arrow size). */
+    const val CLUSTER_ARROW = "clusterarrow"
     /** Card positions: the turn card's side ("auto" follows the steering wheel side, "left", "right"). */
     const val CARDS_SIDE = "cardsside"
     /** Card positions: the trip card ("auto" under the turn card, "left", "centre", "right"). */
@@ -432,6 +447,8 @@ internal object PreferenceKeys {
     const val WHATS_HERE = "whatshere"
     /** The next speed limit ahead, shown small beside the current one. */
     const val NEXT_LIMIT = "nextlimit"
+    /** The next limit by the speedometer too, not only as a sign on the route. */
+    const val NEXT_LIMIT_SPEED = "nextlimitspeed"
     /** Tall 3D flags at the destination and your stops. */
     const val FLAGS_3D = "flags3d"
     /** Belisha beacons as 3D models (on) or the flat pictures (off) (#605). */
@@ -519,6 +536,8 @@ internal object PreferenceKeys {
     /** Settings > Speed display > Big speed limit sign: the limit sign big where the speedometer was, your speed small beside it (ole1993). */
     const val SPEED_SWAP = "speedswap"
     const val SPEEDTILT = "speedtilt"
+    /** Blue sky, clouds and grey days above the horizon, by the weather. */
+    const val SKY_CLOUDS = "skyclouds"
     const val SPEEDWARN = "speedwarn"
     const val STARTPOS = "startpos"
     const val SYSDARKSEEN = "sysdarkseen"
