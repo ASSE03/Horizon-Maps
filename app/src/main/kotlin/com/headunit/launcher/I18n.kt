@@ -934,6 +934,8 @@ object L {
         for (code in m.keys) addOwn(m, code, I18nApiKey.rows(code))
         for (code in m.keys) addOwn(m, code, I18nApproximate.rows(code))
         for (code in m.keys) addOwn(m, code, I18nRoofs.rows(code))
+        // fork FR : les textes restés en anglais, en dernier
+        for (code in m.keys) addOwn(m, code, I18nForkFr.rows(code))
         // Brazilian Portuguese: everything Portuguese has, in Brazil's words, then the whole-phrase fixes. A phrase written by
         // hand for Brazil is kept: the converted Portuguese used to replace it (CroniX-Business, #570)
         m["ptbr"]?.let { br -> for ((en, eu) in m["pt"].orEmpty()) if (en !in br) br[en] = try { I18nPtBr.convert(eu) } catch (e: Throwable) { eu } }
