@@ -156,8 +156,8 @@ internal fun CarSettingsPanel(engine: NavEngine, actions: CarActions, small: Boo
                             SetStepper("st-scale", L.t("Overall size"), "$v%" + (prefs.i(PreferenceKeys.CARSCALE_MAX, 0).takeIf { it in 40..299 && v > it }?.let { " (" + L.t("Up to {0}% fits this car's screen", it) + ")" } ?: ""), { prefs.put(PreferenceKeys.CARSCALE, (v - 10).coerceAtLeast(40)) }, { prefs.put(PreferenceKeys.CARSCALE, (v + 10).coerceAtMost(300)) })
                         }
                         item {
-                            val opts = listOf("bl" to "En bas à gauche", "br" to "En bas à droite", "middle" to "Sous le virage", "top" to "En haut à droite")
-                            SetChoice("st-sppos", "Compteur", opts, prefs.carSpeedSpot()) { prefs.setCarSpeedSpot(it) }
+                            val opts = listOf("bl" to L.t("Bottom left"), "br" to L.t("Bottom right"), "middle" to L.t("Under turn"), "top" to L.t(if (engine.carMirrored) "Top left" else "Top right"))
+                            SetChoice("st-sppos", L.t("Speedometer"), opts, prefs.carSpeedSpot(engine.carMirrored)) { prefs.setCarSpeedSpot(it) }
                         }
                         item {
                             SetChoice("st-spst", "Style du compteur", listOf("app" to "Comme dans l'appli", "compact" to "Compact"), prefs.s(PreferenceKeys.CAR_SPEED_STYLE, "app")) {

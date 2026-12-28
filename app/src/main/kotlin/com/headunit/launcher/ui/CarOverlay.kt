@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -84,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -218,6 +220,8 @@ private fun CarLiveSettings(engine: NavEngine, dark: State<Boolean>) {
     OnChange(carModel) { map.setCarModel(carModel) }
     val roadName = prefs.i(PreferenceKeys.CAR_ROAD_NAME_SIZE, 100).coerceIn(70, 200)
     OnChange(roadName) { map.setRoadNameScale(roadName / 100f) }
+    val roadWhite = prefs.s(PreferenceKeys.ROAD_NAME_LOOK, "blue") == "white"
+    OnChange(roadWhite) { map.setRoadNameWhite(roadWhite) }
     // the map theme (Custom: the theme it starts from, with its own colours on top)
     val mapCols = com.headunit.launcher.MapThemes.theme(prefs)
     val customOn = mapCols == "custom"
@@ -305,12 +309,17 @@ interface CarActions {
  * buttons are drawn, so the search bar, chips, route cards and Start work by touch as in the app.
  */
 object CarTaps {
+    const val ASK_CARD = "askcard"
     private val regions = java.util.LinkedHashMap<String, Pair<androidx.compose.ui.geometry.Rect, () -> Unit>>()
     fun set(id: String, r: androidx.compose.ui.geometry.Rect, a: () -> Unit) { synchronized(regions) { regions.remove(id); regions[id] = r to a } }
     fun remove(id: String) { synchronized(regions) { regions.remove(id) } }
     /** Runs what's under (x, y); true when something was there. */
     fun hit(x: Float, y: Float): Boolean {
-        val a = synchronized(regions) { regions.values.toList().asReversed().firstOrNull { it.first.contains(androidx.compose.ui.geometry.Offset(x, y)) }?.second } ?: return false
+        val at = androidx.compose.ui.geometry.Offset(x, y)
+        // (the sharing question lies over the other cards, which may have been placed after it: its answers first, then its card, which
+        // keeps a tap on its words from pressing End underneath)
+        val a = synchronized(regions) { regions.entries.toList().asReversed().filter { it.value.first.contains(at) }
+            .let { all -> (all.firstOrNull { it.key.startsWith("ask-") } ?: all.firstOrNull { it.key == ASK_CARD } ?: all.firstOrNull())?.value?.second } } ?: return false
         a(); return true
     }
 }
@@ -328,13 +337,43 @@ object CarButtons {
     var upAt by androidx.compose.runtime.mutableLongStateOf(0L)
         private set
     fun cameUp() { upAt = android.os.SystemClock.uptimeMillis() }
+    /** Android Auto's row holds a button that doesn't fade (Report, #768): the row's room is then never given up. */
+    var stays by androidx.compose.runtime.mutableStateOf(false)
     /** The right edge of the part of the screen that stays free with every one of Android Auto's buttons up, in pixels (0: not known). */
     var stableRight by androidx.compose.runtime.mutableIntStateOf(0)
+    /** Split screen: the right edge of the app's part of the screen, in pixels, as far as it's known ([com.headunit.launcher.ScreenFit.tileEdge]; 0: not in split screen). */
+    var tileEdge by androidx.compose.runtime.mutableFloatStateOf(0f)
+    /**
+     * With the cards on the right, on a car screen worked by touch: Android Auto's row along the top is cut to one button and the app draws the
+     * others itself down the left ([SideButtons]), so the cards needn't start under that row. Android Auto has no say in where its
+     * buttons go. [side] is the car screen asking for it, [single] that the row up now does have just the one.
+     */
+    var side by androidx.compose.runtime.mutableStateOf(false)
+    var single by androidx.compose.runtime.mutableStateOf(false)
+    /** About how wide Android Auto's row is when its buttons have words on them, in its dp (0: pictures only, which fit beside the cards). */
+    var rowDp by androidx.compose.runtime.mutableFloatStateOf(0f)
 }
+
+/** Example figures for the car's trip card, drawn in Settings › Android Auto: null on the car screen itself. */
+internal val LocalTripDemo = androidx.compose.runtime.compositionLocalOf<com.headunit.launcher.EtaInfo?> { null }
+
+/** The car's own trip card with example figures, for the settings' picture of the car screen. */
+@Composable
+internal fun CarTripExample(engine: NavEngine, eta: com.headunit.launcher.EtaInfo, fill: Boolean, oneLine: Boolean, buttonsShown: Boolean, bar: Boolean,
+    screenW: Dp, minW: Dp) {
+    val none = remember { object : CarActions { override fun search() {}; override fun places() {}; override fun nearby(kind: String) {}; override fun settings() {} } }
+    CompositionLocalProvider(LocalTripDemo provides eta, LocalCarWidth provides screenW) { TripCard(engine, none, fill = fill, oneLine = oneLine, buttonsShown = buttonsShown, bar = bar, minW = minW) }
+}
+
+/** Car screen card [i]'s place is forgotten when it goes, so the road name and the route labels don't keep clear of nothing. */
+@Composable
+private fun CoverGone(engine: NavEngine, i: Int) = androidx.compose.runtime.DisposableEffect(i) { onDispose { engine.setCover(i, 0f, 0f, 0f, 0f) } }
 
 /** Makes this card or button react to taps on the car screen. */
 @Composable
 internal fun Modifier.carTap(id: String, action: () -> Unit): Modifier {
+    // (the trip card drawn as an example in the settings takes no taps, and must not register any over the real ones)
+    if (LocalTripDemo.current != null) return this
     val act = androidx.compose.runtime.rememberUpdatedState(action)
     androidx.compose.runtime.DisposableEffect(id) { onDispose { CarTaps.remove(id) } }
     return this.then(Modifier.onGloballyPositioned { CarTaps.set(id, it.boundsInRoot()) { act.value() } })
@@ -386,12 +425,20 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
     BoxWithConstraints(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalCarWidth provides maxWidth) {
         val dens = LocalDensity.current
         // making room (ScreenFit.needsRoom): when the cards on the left cover too much of the map, they're drawn a size smaller and
-        // the optional cards (services, car parks, advice) are left off. Kept until the screen or the size settings change, so it
-        // can't go back and forth as they shrink
+        // the optional cards (services, car parks, advice) are left off. Given back only when there's clearly room, so it can't go
+        // back and forth as they shrink
         val cardSize0 = engine.prefs.i(PreferenceKeys.CAR_CARD_SIZE, 100).coerceIn(70, 150)
-        var tight by remember(maxWidth.value.toInt(), maxHeight.value.toInt(), cardSize0, sizeScale) { mutableStateOf(false) }
+        // (the trip card's own size, #662: the same as Card size until it's set)
+        val tripSize0 = engine.prefs.i(PreferenceKeys.CAR_TRIP_SIZE, cardSize0).coerceIn(70, 150)
+        var tight by remember(maxWidth.value.toInt(), maxHeight.value.toInt(), cardSize0, tripSize0, sizeScale) { mutableStateOf(false) }
+        // the turn card and the trip card taller together than the screen (big sizes on a short screen): both a little smaller, so they
+        // don't run into each other (#662). Given back a few seconds after there's room again (#769)
+        var squeeze by remember(maxWidth.value.toInt(), maxHeight.value.toInt(), cardSize0, tripSize0, sizeScale) { mutableStateOf(1f) }
         androidx.compose.runtime.SideEffect { if (engine.carTight != tight) engine.carTight = tight }
-        val cardScale = cardSize0 / 100f * (if (tight) com.headunit.launcher.ScreenFit.TIGHT_SCALE else 1f)
+        // (left-hand drive: Android Auto's buttons, up for a few seconds after a touch, take the top of the cards' own side meanwhile)
+        var squeezeUp by remember(maxWidth.value.toInt(), maxHeight.value.toInt(), cardSize0, tripSize0, sizeScale) { mutableStateOf(1f) }
+        val room0 = squeeze * squeezeUp * (if (tight) com.headunit.launcher.ScreenFit.TIGHT_SCALE else 1f)
+        val cardScale0 = cardSize0 / 100f * room0
         val buttonScale = engine.prefs.i(PreferenceKeys.CAR_BUTTON_SIZE, 100).coerceIn(50, 150) / 100f
         val requestedSpeedScale = engine.prefs.i(PreferenceKeys.CAR_SPEED_SIZE, 100).coerceIn(40, 180) / 100f
         // Conservative auto-fit for the compact layout; the edge-positioned layout applies a second fit to its exact bounds.
@@ -415,14 +462,24 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // a split-screen tile): "short" keeps the essentials and one row of shortcuts; "tile" (split screen) only the turn, a
         // one-line trip strip and the speed. Text stays its normal size: the layout gets simpler instead of smaller. Picked in
         // ScreenFit, where it's checked against real car screens
+        // (a round screen, #763: the free part is smaller than the screen there without being a split screen)
+        val round = com.headunit.launcher.ScreenFit.round(wPx.toInt(), hPx.toInt(), engine.prefs.s(PreferenceKeys.CAR_ROUND, "auto"))
         val lay = com.headunit.launcher.ScreenFit.carLayout(layoutW.value, layoutH.value, maxWidth.value, maxHeight.value)
-        val compact = lay.compact
-        val portrait = lay.portrait
+        // Android Auto's split screen: the surface stays full size and only the tile's part of it is visible
+        val splitView = a != null && !round && a.width() < wPx * 0.75f
+        val upTile = splitView && com.headunit.launcher.ScreenFit.uprightTile(a!!.width().toFloat(), hPx)
+        val portrait = lay.portrait || upTile
+        // a tall car screen with room to spare: one column of full-size cards down the left, all the same width, and the speed in the other
+        // corner. (It had the small screens' cards pulled out across the whole width)
+        val tall = portrait && !lay.small && layoutW >= 560.dp && !(a != null && !round && a.width() < with(dens) { maxWidth.toPx() } * 0.75f)
+        val compact = lay.compact && !tall
+        // (on a big one the cards grow with it, words and all, instead of only getting wider)
+        val tallK = if (tall) (maxWidth.value * sizeScale.coerceAtLeast(1f) / 760f).coerceIn(1f, 1.25f) else 1f
+        val cardScale = cardScale0 * tallK
+        val tripScale = tripSize0 / 100f * room0 * tallK
         val tile = lay.tile
         val short = lay.short
         val small = lay.small
-        // Android Auto's split screen: the surface stays full size and only the tile's part of it is visible
-        val splitView = a != null && a.width() < wPx * 0.75f
         // A short car screen is laid out as the app on a phone held sideways: the trip card bottom left with the route bar (the
         // figures stay on one line under it, without their labels: those were too much on a small screen) and the speed bottom
         // right. Only a tile or split screen, with no room, keeps the bare strip with the speed beside it
@@ -431,22 +488,47 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // of the bottom; the speedometer bottom right ("auto") or bottom left (it moves left by itself when the trip card takes the right)
         val carTripAt = engine.prefs.s(PreferenceKeys.CAR_TRIP_POS, "auto")
         // (where it goes is worked out below, once it's known whether the turn card is showing)
-        val carSpeedSide = engine.prefs.s(PreferenceKeys.CAR_SPEED_SIDE, "auto")
+        val carSpeedSide = engine.prefs.s(PreferenceKeys.CAR_SPEED_SIDE, "auto").let { if (!engine.layoutMirrored || (portrait && !tall)) it else when (it) { "left" -> "right"; "right" -> "left"; else -> it } }
         // ("corner" was a separate choice for a few builds: it's what "top" does now)
         val carSpeedPos = engine.prefs.s(PreferenceKeys.SPEED_POS_CAR, "bottom").let { if (it == "corner") "top" else it }
-        val speedScale = speedScale0 * (if (tile) 0.7f else if (short) 0.85f else 1f)
+        val speedScale = speedScale0 * tallK * (if (tile) 0.7f else if (short) 0.85f else 1f)
         val insL = with(dens) { (a?.left ?: 0).toDp() }
-        val insT = with(dens) { (a?.top ?: 0).toDp() }
+        // (whether Android Auto's own buttons are up: they fold away about ten seconds after they came, on a car screen worked by touch)
+        var stripTimed by remember { mutableStateOf(true) }
+        LaunchedEffect(CarButtons.upAt) { stripTimed = true; kotlinx.coroutines.delay(12_500L); stripTimed = false }
+        // (a button that doesn't fade keeps its row: the cards and the speed never move up into it. What's at the bottom still takes the
+        // room of the zoom buttons there, which do fade: that goes by [stripTimed])
+        val stripShown = stripTimed || CarButtons.stays
+        val aaTouch = engine.prefs.b(PreferenceKeys.CAR_TAPS_SEEN, false)
+        // (on a tall screen the cards take the room of the buttons once those have hidden, the whole screen being the map's)
+        val folded = portrait && aaTouch && !stripShown && a != null && a.height() > hPx * 0.75f
+        val insT = with(dens) { com.headunit.launcher.ScreenFit.cardsTop((a?.top ?: 0).toFloat(), LocalAaDpPx.current, !(folded || (engine.layoutMirrored && tall && CarButtons.side && CarButtons.single && a != null && a.height() > hPx * 0.75f))).toDp() }
         val insR = with(dens) { (wPx - (a?.right ?: wPx.toInt())).coerceAtLeast(0f).toDp() }
         val insB = with(dens) { (hPx - (a?.bottom ?: hPx.toInt())).coerceAtLeast(0f).toDp() }
         // the space round the edge: from 8 on a small screen to 24 on a wide one, smoothly (it used to jump at set widths, and those
         // jumps were among the limits that held the Overall size back)
         val edge = if (portrait && layoutW >= 600.dp) 10.dp else (8f + 16f * ((layoutW.value - 600f) / 450f).coerceIn(0f, 1f)).dp
-        val left = insL + edge
-        // Wide screens: level with Android Auto's buttons (top right); narrow/tall screens: below them.
-        val topTarget = if (portrait) insT + edge else insT.coerceAtMost(12.dp) + edge
-        // On tall screens Android Auto's buttons hide after a few seconds and the cards move up smoothly.
-        val top by androidx.compose.animation.core.animateDpAsState(topTarget, tween(300), label = "carTop")
+        // Left-hand drive: the cards on the right and the speed on the left, as in the app, with your arrow between them on the driver's side.
+        // Android Auto's own buttons stay on the right, so the cards keep below and beside them while they're up and take their room once
+        // they have hidden. (Not on a narrow upright screen, where the cards are as wide as the screen)
+        val mir = engine.layoutMirrored && (!portrait || tall)
+        val stripUp = !(aaTouch && !stripShown)
+        val foldedLow = portrait && aaTouch && !stripTimed && a != null && a.height() > hPx * 0.75f
+        val sideWanted = mir && aaTouch && !round && !tile && engine.prefs.b(PreferenceKeys.CAR_MAPUI, true)
+        LaunchedEffect(sideWanted) { CarButtons.side = sideWanted }
+        val sideRow = sideWanted && CarButtons.single
+        val aaBtn = com.headunit.launcher.ScreenFit.AA_BUTTONS * LocalAaDpPx.current
+        val mirLeft by androidx.compose.animation.core.animateDpAsState(if (!mir) 0.dp else with(dens) {
+            val r = if (a == null) 0f else com.headunit.launcher.ScreenFit.speedRight(wPx, a.right.toFloat(), a.top.toFloat(), CarButtons.stableRight.toFloat(), LocalAaDpPx.current, stripUp, CarButtons.tileEdge)
+            (if (stripUp) maxOf(r, aaBtn) else r).toDp() } + edge, tween(300), label = "carMirror")
+        fun al(p: Alignment): Alignment = if (!mir) p else when (p) {
+            Alignment.TopStart -> Alignment.TopEnd; Alignment.TopEnd -> Alignment.TopStart; Alignment.BottomStart -> Alignment.BottomEnd; Alignment.BottomEnd -> Alignment.BottomStart; else -> p
+        }
+        fun Modifier.pads(start: Dp = 0.dp, top: Dp = 0.dp, end: Dp = 0.dp, bottom: Dp = 0.dp): Modifier =
+            if (mir) padding(start = end, top = top, end = start, bottom = bottom) else padding(start = start, top = top, end = end, bottom = bottom)
+        // ("left" is the cards' side, "right" the other one)
+        val left = if (mir) mirLeft else insL + edge
+        val farIns = if (mir) insL else insR
         // (Android Auto's own buttons don't grow with Overall size, so the room kept for them is taken back out of it)
         val aaUnit = 1f / sizeScale.coerceAtLeast(1f)
         val controlsGap = when {
@@ -455,12 +537,20 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             maxWidth * sizeScale < 1250.dp -> 80.dp
             else -> 92.dp
         } * aaUnit
-        val rightTop = insR + if (portrait) edge else controlsGap
+        // (a narrow split screen with the buttons already taken out of its free part: the turn card is under their row, so it needn't be
+        // narrower for them as well, and what's at the bottom only once)
+        // (the column on the right is out of it too while the buttons are up. Later on only the row may be, for a Report button that stays:
+        // the cards then went past the edge, under the other app)
+        val tileEnd = CarButtons.tileEdge
+        val seenWider = a != null && tileEnd > a.right + aaBtn * 0.5f
+        val outAlready = upTile && a!!.top >= aaBtn * 0.8f && (seenWider || stripTimed)
+        val tileR = if (!outAlready) insR else if (seenWider) with(dens) { (wPx - tileEnd).coerceAtLeast(0f).toDp() } else (insR - with(dens) { aaBtn.toDp() }).coerceAtLeast(0.dp)
+        val rightTop = if (mir) insL + edge else if (portrait) tileR + edge else insR + controlsGap
         // Android Auto's zoom and re-centre buttons, bottom right; reserve less space on smaller displays.
-        // fork FR : boutons d'Android Auto cachés (après quelques secondes sans toucher l'écran) : le compteur va dans le coin
         val ctlShown = com.headunit.launcher.car.CarLayout.controlsShown
-        val rightBottomTarget = if (portrait) insR + 64.dp * aaUnit else if (ctlShown) insR + controlsGap else (if (insR > 60.dp && !splitView) 0.dp else insR) + edge
-        val rightBottom by androidx.compose.animation.core.animateDpAsState(rightBottomTarget, tween(300), label = "carRB")
+        val rightBottomTo = if (mir) insL + edge else if (upTile && (small || outAlready)) (if (small) tileR else insR) + edge else if (foldedLow) with(dens) { com.headunit.launcher.ScreenFit.speedRight(wPx, a!!.right.toFloat(), a.top.toFloat(), CarButtons.stableRight.toFloat(), LocalAaDpPx.current, false, CarButtons.tileEdge).toDp() } + edge
+            else insR + if (portrait) 64.dp * aaUnit else controlsGap
+        val rightBottom by androidx.compose.animation.core.animateDpAsState(rightBottomTo, tween(300), label = "carRight")
         val bottom = insB + edge
         val previewing = engine.previewing
         val guiding = engine.route != null && !previewing
@@ -479,6 +569,8 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         val altsOpen = guiding && !arriving && engine.altListOpen && !searching && !settingsOpen && !stopsOpen && !choosing
         // (a place's card while driving: the trip card made it unreadable, the two being in the same place along the bottom)
         val covered = searching || settingsOpen || altsOpen || stopsOpen || choosing || (guiding && !arriving && engine.here != null)
+        // the places card (fuel, chargers, food...): in the trip card's place, with the turn card and the speed still up
+        val placesOpen = !carDrivingOnly && CarPlaces.open && !previewing && !arriving && !covered && engine.here == null
         val c = LocalVw.current
         val wx = engine.tempHere
         val tempOn = wx != null && !previewing && engine.prefs.b("cartemp", true)
@@ -493,7 +585,9 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         var tempW by remember { mutableStateOf(0) }
         val tempGap = if (tempOn && !tempAtSound && tempW > 0) with(LocalDensity.current) { tempW.toDp() } + 10.dp else 0.dp
         val topW = if (portrait) {
-            (maxWidth - left - rightTop - tempGap).coerceAtLeast(0.dp).coerceAtMost(600.dp)
+            val room = (maxWidth - left - rightTop - tempGap).coerceAtLeast(0.dp)
+            // (wide enough for the cards' words, never past Android Auto's buttons in the other corner)
+            if (tall) minOf(room, maxOf(400.dp, maxWidth * 0.62f), 460.dp * tallK) else room.coerceAtMost(600.dp)
         } else {
             minOf((380f + 60f * ((layoutW.value - 1000f) / 100f).coerceIn(0f, 1f)).dp, maxWidth * 0.38f)
         }
@@ -508,6 +602,20 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // (from the size really drawn, automatic size included: at the new 100% the trip card stayed narrow and labels were cut, #681)
         val ovr = ((sizeScale * 100f - 100f) / 150f).coerceIn(0f, 1f)
         val turnCardW = (if (portrait) topW else if (small) minOf(340.dp, maxWidth * (0.42f + 0.08f * ovr)) else minOf(420.dp, maxWidth * (0.36f + 0.14f * ovr))).let { (it * turnWK).coerceAtMost(maxWidth * (if (portrait) 1f else 0.55f)) }
+            // (never wider than the part of the screen the app has in split screen)
+            .let { if (splitView && !portrait) minOf(it, maxWidth - left - farIns - edge).coerceAtLeast(120.dp) else it }
+        // Wide screens: level with Android Auto's buttons (top right); narrow/tall screens: below them.
+        // (a row with words on its buttons, as in a demo drive, can reach over the cards on the left, more so in split screen: they go below it)
+        val overRow = !mir && !portrait && !round && stripUp && CarButtons.rowDp > 0f && engine.route != null && !engine.previewing &&
+            CarButtons.rowDp * LocalAaDpPx.current > (if (a != null) a.right.toFloat() else wPx) - with(dens) { (left + turnCardW).toPx() }
+        val topTarget = if ((mir && stripUp && !sideRow) || overRow) maxOf(insT, with(dens) { aaBtn.toDp() }) + 6.dp else if (portrait || round) insT + edge
+            else with(dens) { com.headunit.launcher.ScreenFit.wideTop((a?.top ?: 0).toFloat(), LocalAaDpPx.current, 12.dp.toPx()).toDp() } + edge
+        // On tall screens Android Auto's buttons hide after a few seconds and the cards move up smoothly.
+        val top by androidx.compose.animation.core.animateDpAsState(topTarget, tween(300), label = "carTop")
+        // (the app's own buttons down the left and, under them, the speed)
+        var sideH by remember { mutableStateOf(0) }
+        var sideW by remember { mutableStateOf(0) }
+        var farSpeedH by remember { mutableStateOf(0) }
         var turnH by remember { mutableStateOf(0) }
         var turnW by remember { mutableStateOf(0) }
         // the turn card and what's under it, without the lane picture, and the cards along the bottom on the same side: the lane
@@ -525,6 +633,7 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // screen Android Auto leaves visible (the map's camera works within that part too).
         val vL = (a?.left ?: 0).toFloat(); val vT = (a?.top ?: 0).toFloat()
         val vW = (a?.width()?.toFloat() ?: wPx).coerceAtLeast(1f); val vH = (a?.height()?.toFloat() ?: hPx).coerceAtLeast(1f)
+        fun cover(i: Int, r: androidx.compose.ui.geometry.Rect) = engine.setCover(i, r.left / wPx, r.top / hPx, r.right / wPx, r.bottom / hPx)
         fun report(i: Int, r: androidx.compose.ui.geometry.Rect) =
             engine.setPanel(i, (r.left - vL) / vW, (r.top - vT) / vH, (r.right - vL) / vW, (r.bottom - vT) / vH)
         // (Search bar and places on the map switched off: nothing drawn top left with no route, so the map has the whole screen)
@@ -536,25 +645,29 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             uiAsleep = false
             if (hideAfter > 0 && engine.route == null) { kotlinx.coroutines.delay(hideAfter * 1000L); uiAsleep = true }
         }
-        // (the Google Play edition: no search bar and place chips over the map; Search is in Android Auto's row of buttons)
-        val mapUiOn = !carDrivingOnly && engine.prefs.b(PreferenceKeys.CAR_MAPUI, true)
+        // (the Google Play edition: only the search bar, with no place chips under it, and it makes way for Android Auto's panels)
+        val mapUiOn = !(carDrivingOnly && com.headunit.launcher.car.CarPanel.open) && engine.prefs.b(PreferenceKeys.CAR_MAPUI, true)
         // Settings › Places & trips › Search as a button, on the car screen too (GitHub #586): with no route, a small round search button
         // in place of the bar and the chips under it. It stays up when the rest would fold away (Hide them after); Search bar and places
         // on the map off still leaves the map clear
         val searchBtnCar = mapUiOn && engine.prefs.b(PreferenceKeys.SEARCH_BUTTON, false)
         val mapUi = mapUiOn && !(uiAsleep && !CarSearch.open) && !searchBtnCar
         // (the sound button when not navigating can be left off: Settings > Android Auto)
-        val soundBtn = engine.prefs.b(PreferenceKeys.CAR_SOUND_BTN, true)
+        // (in the Google Play edition it's in Android Auto's row of buttons)
+        val soundBtn = !carDrivingOnly && engine.prefs.b(PreferenceKeys.CAR_SOUND_BTN, true)
         // (whether there's a turn, and whether its card is slim, are read here; the turn itself, which changes every few metres, only in
         // the card, so the rest of the car screen isn't redrawn several times a second)
         val hasTurn by remember { derivedStateOf { engine.turn != null } }
+        // (nothing under the search bar: your arrow sits near the middle, as in the app with them folded away)
+        androidx.compose.runtime.SideEffect { engine.recentsFolded = carDrivingOnly || !mapUi || tile || !engine.prefs.b(PreferenceKeys.QUICKLIST, true) }
         val topShown = !portrait && !arriving && ((engine.route == null && (mapUi || searchBtnCar)) || (guiding && hasTurn))
         val colShown = !portrait && !previewing && !arriving
         val stackShown = portrait && !previewing && !arriving
         androidx.compose.runtime.SideEffect {
-            if (!topShown && !previewing) engine.setPanel(0, 0f, 0f, 0f, 0f)
+            if (!topShown && !previewing && !(arriving && !portrait)) engine.setPanel(0, 0f, 0f, 0f, 0f)
             if (!colShown) engine.setPanel(1, 0f, 0f, 0f, 0f)
-            if (!stackShown) engine.bottomCover = 0.0
+            if (!stackShown) { if (!(arriving && portrait) && !(colShown && guiding && carTripAt != "auto")) engine.bottomCover = 0.0; engine.setCover(1, 0f, 0f, 0f, 0f) }
+            if (!(guiding && hasTurn) || arriving) engine.setCover(0, 0f, 0f, 0f, 0f)
         }
 
         // the turn card, top left (as in the app)
@@ -588,25 +701,25 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         //            It's right in the top right corner itself, where Android Auto's own buttons come up, and makes way while
         //            they're showing: a touch brings them up and they fold away again by themselves about ten seconds later
         //            (see CarButtons). The same with or without a route
-        val speedCorner = carSpeedPos == "top" && !portrait
+        // (not with a button that stays up in that corner: the speed then goes under it)
+        val speedCorner = carSpeedPos == "top" && !portrait && !CarButtons.stays
         val speedUnderTurn = !portrait && showTurn && carSpeedPos == "middle"
         // Android Auto's split screen, with Settings › Android Auto › Trip card in split screen on "Column on the left": the trip
         // card is a narrow column under the turn card instead of a bar along the bottom, leaving the road ahead of the car clear
         val tripCol = splitView && guiding && showTurn && !portrait && engine.prefs.s(PreferenceKeys.CAR_SPLIT_TRIP, "bar") == "column"
         // Horizon: warnings go on the trip card (not on the one-line card of a small screen, or the column in split screen)
-        val alertOnTrip = c.dock && guiding && !arriving && !covered && !small && !tripCol
+        val alertOnTrip = c.dock && guiding && !arriving && !covered && !small && !tripCol && !placesOpen
         // (the trip card, the warning on it, and in split screen your speed above that: about this much under the turn card)
-        val alertAlone = alertOnTrip && !portrait && turnH > 0 &&
-            maxHeight - top - bottom - with(dens) { turnH.toDp() } < (190.dp + (if (splitView) 86.dp else 0.dp) + (if (alert?.voteId?.isNotBlank() == true) 68.dp else 0.dp)) * cardScale
+        val alertAlone = alertOnTrip && (!portrait || upTile) && turnH > 0 &&
+            maxHeight - top - bottom - with(dens) { turnH.toDp() } < (190.dp + (if (splitView) 86.dp else 0.dp) + (if (alert?.voteId?.isNotBlank() == true) 68.dp else 0.dp)) * tripScale
         // Keep Android Auto's Stop available for the column, which can be clipped on a short split screen.
         val endOnCard = guiding && !arriving && !tile && !tripCol && "end" in carTripButtonsOn(engine.prefs)
         androidx.compose.runtime.SideEffect { com.headunit.launcher.car.CarLayout.endOnCard = endOnCard }
         val speedTopRight = carSpeedPos == "top" && topRightFits && !speedCorner
-        var stripShown by remember { mutableStateOf(true) }
-        LaunchedEffect(CarButtons.upAt) { stripShown = true; kotlinx.coroutines.delay(12_500L); stripShown = false }
         val carSpeedLeft = when {
             speedUnderTurn || speedTopRight || speedCorner -> false
-            carSpeedPos == "bottom" -> carSpeedSide == "left" || (carSpeedSide == "auto" && (carTripAt == "right" || slim))
+            // (never in the corner the trip card has been put in: the two were on top of each other)
+            carSpeedPos == "bottom" -> carSpeedSide == "left" || carTripAt == "right" || (carSpeedSide == "auto" && slim)
             else -> true
         }
         var speedUnderH by remember { mutableStateOf(0) }
@@ -624,12 +737,50 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         val grownH = remember(extraWhat) { intArrayOf(0) }
         // (judged once the cards have been laid out: their share of the screen beside the map)
         LaunchedEffect(turnW, aboveH, bottomColH, portrait) {
-            if (tight || turnW == 0 || portrait) return@LaunchedEffect
+            if (tight || turnW == 0 || portrait || placesOpen) return@LaunchedEffect
             kotlinx.coroutines.delay(400)
             // (a warning on the trip card makes it taller for a few seconds: not a reason to make the cards smaller for good)
             if (alertOnTrip && engine.alert != null) return@LaunchedEffect
             val cover = turnW.toFloat() * (aboveH + bottomColH) / (wPx * hPx).coerceAtLeast(1f)
             if (com.headunit.launcher.ScreenFit.needsRoom(cover, portrait)) tight = true
+        }
+        // (and back to full size once they'd cover clearly less than that, not only for one crowded junction, #769)
+        LaunchedEffect(tight, turnW, aboveH, bottomColH, portrait) {
+            if (!tight || turnW == 0 || placesOpen) return@LaunchedEffect
+            kotlinx.coroutines.delay(5_000)
+            val cover = turnW.toFloat() * (aboveH + bottomColH) / (wPx * hPx).coerceAtLeast(1f)
+            if (com.headunit.launcher.ScreenFit.roomAgain(cover, room0)) tight = false
+        }
+        // (what the turn card is showing, without the distance: a size that turned out not to fit isn't tried again until this changes)
+        val turnIs by remember { derivedStateOf { engine.turn?.let { "${it.maneuver}|${it.street}|${it.sign}|${it.thenText}|${it.lanes != null}" }.orEmpty() } }
+        val grew = remember { arrayOf("", "") }
+        // (inside an average speed check its line stays, whatever the room: it went just before the end camera, magnazan #486)
+        // (two with a lorry's limit showing too: that one comes first and must stay as well)
+        val inCheck = engine.avgInfo?.let { !it.ahead } == true
+        val extraKeep = if (inCheck) (if (engine.lorryWarn != null) 2 else 1) else 0
+        val showing = "$turnIs|$extraWhat"
+        LaunchedEffect(turnH, bottomColH, portrait, placesOpen, tripCol, alertAlone, stripUp, mir, extraMax) {
+            if ((portrait && !upTile) || placesOpen || tripCol || !guiding || !showTurn || turnH == 0 || bottomColH == 0) return@LaunchedEffect
+            kotlinx.coroutines.delay(300)
+            // (a warning on the trip card makes it taller for a few seconds; one in its place is shorter than it, so that counts)
+            if (alertOnTrip && engine.alert != null && !alertAlone) return@LaunchedEffect
+            val need = turnH + bottomColH + with(dens) { 8.dp.toPx() }; val have = with(dens) { (maxHeight - topTarget - bottom).toPx() }
+            // (the extra lines on the turn card go first, one at a time, see below)
+            if (need > have && extraMax > extraKeep) return@LaunchedEffect
+            if (need > have && grew[0] == showing) grew[1] = showing
+            if ((mir && stripUp) || overRow) squeezeUp = com.headunit.launcher.ScreenFit.squeeze(squeezeUp, need, have)
+            else if (squeezeUp < 1f) squeezeUp = 1f
+            else squeeze = com.headunit.launcher.ScreenFit.squeeze(squeeze, need, have)
+        }
+        LaunchedEffect(turnH, bottomColH, portrait, placesOpen, tripCol, alertAlone, stripUp, mir, squeeze, squeezeUp, showing) {
+            if ((squeeze >= 1f && squeezeUp >= 1f) || (portrait && !upTile) || placesOpen || tripCol || !guiding || !showTurn || turnH == 0 || bottomColH == 0) return@LaunchedEffect
+            kotlinx.coroutines.delay(5_000)
+            if ((alertOnTrip && engine.alert != null) || grew[1] == showing) return@LaunchedEffect
+            val need = turnH + bottomColH + with(dens) { 8.dp.toPx() }; val have = with(dens) { (maxHeight - topTarget - bottom).toPx() }
+            val up = ((mir && stripUp) || overRow) && squeezeUp < 1f
+            val now = if (up) squeezeUp else squeeze
+            val back = com.headunit.launcher.ScreenFit.unsqueeze(now, need, have)
+            if (back > now) { grew[0] = showing; if (up) squeezeUp = back else squeeze = back }
         }
         val extraFreePx = with(dens) { (maxHeight - top - bottom - 12.dp).toPx() } - bottomColH - aboveH - (if (tripCol) tripColH else 0) - (if (speedUnderTurn) speedUnderH else 0)
         // (judged a moment after each change, once the card has been laid out again: judged straight away, the card's height was
@@ -638,17 +789,14 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             kotlinx.coroutines.delay(150)
             val step = with(dens) { 48.dp.toPx() }
             val need = if (grownH[0] > aboveH) (grownH[0] - aboveH) + with(dens) { 8.dp.toPx() } else step
-            // (inside an average speed check its line stays, whatever the room: it went just before the end camera, magnazan #486)
-            // (two with a lorry's limit showing too: that one comes first and must stay as well)
-            val inCheck = engine.avgInfo?.let { !it.ahead } == true
-            val keep = if (inCheck) (if (engine.lorryWarn != null) 2 else 1) else 0
+            val keep = extraKeep
             if (extraMax > extraCap) extraMax = extraCap
             else if (extraMax < keep) extraMax = minOf(keep, extraCap)
             else if (extraFreePx < 0f && extraMax > keep) { grownH[0] = maxOf(grownH[0], aboveH); extraMax -= 1 }
             else if (extraFreePx > need && extraMax < extraCap) extraMax += 1
         }
-        if (showTurn && !settingsOpen && !altsOpen && !searching && !stopsOpen) Box(Modifier.padding(start = left, top = top).width(turnCardW)
-            .onSizeChanged { turnH = it.height; turnW = it.width }.onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) }) {
+        if (showTurn && !settingsOpen && !altsOpen && !searching && !stopsOpen) Box(Modifier.align(al(Alignment.TopStart)).pads(start = left, top = top).width(turnCardW)
+            .onSizeChanged { turnH = it.height; turnW = it.width }.onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()); cover(0, it.boundsInRoot()) }) {
             // the turn card, with the junction sign or roundabout diagram under it and any advice for the conditions, as on the head unit
             Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
               Column(Modifier.onSizeChanged { aboveH = it.height }, verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
@@ -657,21 +805,21 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                     engine.turn?.let { t -> ImmTurnCard(engine, t, compact = compact, car = true, slim = slimNow,
                         footer = {
                             if (incShown || camShown) Column(Modifier.fillMaxWidth().background(turnCardDeep(engine)).padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (incShown && inc != null) CarHazardLine("incident", L.t(inc.label), Geo.fmtDist(inc.dist, engine.imperial))
+                                if (incShown && inc != null) CarHazardLine("incident", L.t(inc.label), Geo.fmtDist(inc.left ?: inc.dist, engine.imperial), left = inc.left != null)
                                 if (camShown && cam != null) CarHazardLine("camera", engine.camName(), Geo.fmtNear(cam.toDouble(), engine.imperial))
                             }
                             // a lorry's limit ahead, an average speed check (magnazan, #177), the next services, car parks near the
                             // end and advice for the conditions, as lines of the card instead of cards stacked under it
                             // (car parks are their own card again, under it: liked better that way)
-                            TurnCardExtras(engine, extraMax, advice = !small && !tight && !carDrivingOnly, parking = false)
+                            TurnCardExtras(engine, if (placesOpen) minOf(extraMax, 1) else extraMax, advice = !small && !tight && !carDrivingOnly, parking = false)
                         }) }
                 }
                 // the next services: a card of its own under the turn card again, not joined to it (not on a tile: no room)
-                if (!tile && !tripCol && !tight) CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { ServicesCard(engine) }
+                if (!tile && !tripCol && !tight && !placesOpen) CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { ServicesCard(engine) }
               }
                 // car parks near the end: as many as there is room for down to the trip card (they ran under it, or all went, on a short car
                 // screen, Dotancom #618). Outside the part measured above, so showing them can't make the cards change size
-                if (!tile && !tripCol && engine.parkingNear.isNotEmpty()) {
+                if (!tile && !tripCol && !placesOpen && engine.parkingNear.isNotEmpty()) {
                     val rows = ((optionalRoom.value / cardScale - 50f) / 48f).toInt()
                     if (rows >= 1) CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { ParkingCard(engine, rows = rows) }
                 }
@@ -679,10 +827,10 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 if (speedUnderTurn) Box(Modifier.onSizeChanged { speedUnderH = it.height }) {
                     CompositionLocalProvider(LocalDensity provides Density(dens.density * speedScale, dens.fontScale)) { ImmSpeed(engine) }
                 }
-                if (tripCol && !colAway) Box(Modifier.onSizeChanged { tripColH = it.height }) {
-                    CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { TripColumn(engine, showEnd = !tile) }
+                if (tripCol && !colAway && !placesOpen) Box(Modifier.onSizeChanged { tripColH = it.height }) {
+                    CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) { TripColumn(engine, showEnd = !tile) }
                 }
-                if (!tile && tripCol && !colAway) Box(Modifier.heightIn(max = optionalRoom).clipToBounds().onSizeChanged { optionalColH = it.height }) {
+                if (!tile && tripCol && !colAway && !placesOpen) Box(Modifier.heightIn(max = optionalRoom).clipToBounds().onSizeChanged { optionalColH = it.height }) {
                     CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ServicesCard(engine); ParkingCard(engine) }
                     }
@@ -706,8 +854,8 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         // Places (★) in Android Auto's own buttons has Search, Home, Work and the rest, wass0035 #222)
         // a trip paused by a stop on the way (or stopped a few minutes ago): "Carry on to …", which starts by itself after 10 seconds
         // unless "Not now" is tapped, as Waze does (pc4096). It takes the search bar's place while it's up
-        val resumeTo = if (engine.route == null && !arriving && !covered && !engine.busy) engine.resume else null
-        if (resumeTo != null) Column(Modifier.padding(start = left, top = top).width(topW).onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) }
+        val resumeTo = if (engine.route == null && !arriving && !covered && !placesOpen && !engine.busy && !(carDrivingOnly && com.headunit.launcher.car.CarPanel.open)) engine.resume else null
+        if (resumeTo != null) Column(Modifier.align(al(Alignment.TopStart)).pads(start = left, top = top).width(topW).onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) }
             .panel(10.dp, Look.CardShape, c.surface).padding(horizontal = 16.dp, vertical = 12.dp)) {
             val left10 = remember(resumeTo) { androidx.compose.animation.core.Animatable(1f) }
             LaunchedEffect(resumeTo) {
@@ -733,21 +881,21 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
         }
         // the round search button and the search bar are as tall as Android Auto's own round buttons (never smaller than before), times
         // Settings › Button size; everything inside the bar grows with it, and the bar gets wider so "Where to?" isn't cut short (#681)
-        else if (engine.route == null && !arriving && !covered && searchBtnCar) {
+        else if (engine.route == null && !arriving && !covered && !placesOpen && searchBtnCar) {
             val searchBtnSize = aaSize(com.headunit.launcher.ScreenFit.AA_BUTTON_DP, if (small) 48.dp else 56.dp) * carButtonScale(engine)
-            Box(Modifier.padding(start = left, top = top)
+            Box(Modifier.align(al(Alignment.TopStart)).pads(start = left, top = top)
                 .onSizeChanged { topBlockH = it.height; topBlockW = it.width }.onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) }
                 .size(searchBtnSize).panel(10.dp, carShape(searchBtnSize), carQuickSurface(c)).carTap("search") { actions.search() },
                 contentAlignment = Alignment.Center) {
                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Search, L.t("Search"), tint = c.text, modifier = Modifier.size(searchBtnSize * 0.54f))
             }
         }
-        else if (engine.route == null && !arriving && !covered && mapUi) {
+        else if (engine.route == null && !arriving && !covered && !placesOpen && mapUi) {
             val barH = aaSize(com.headunit.launcher.ScreenFit.AA_BUTTON_DP, if (small) 48.dp else 60.dp) * carButtonScale(engine) *
                 (engine.prefs.i(PreferenceKeys.CAR_BAR_HEIGHT, 100).coerceIn(70, 100) / 100f)
             val barK = barH / 60.dp
             val searchW = if (portrait) topW else minOf(topW * barK.coerceIn(1f, 1.6f), maxOf(topW, maxWidth * 0.5f))
-            Column(Modifier.padding(start = left, top = top).width(searchW).onSizeChanged { topBlockH = it.height; topBlockW = it.width }.onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) },
+            Column(Modifier.align(al(Alignment.TopStart)).pads(start = left, top = top).width(searchW).onSizeChanged { topBlockH = it.height; topBlockW = it.width }.onGloballyPositioned { if (topShown) report(0, it.boundsInRoot()) },
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // the search bar: on its own it's a panel; with Home / Work and the round buttons under it, all of them share one panel
             // and the bar is a flat tile in it (the panel's 5 dp edges and gaps take the room the 10 dp gaps did, so it's no taller)
@@ -762,11 +910,13 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                     Text(L.t("Where to?"), color = c.sub, fontSize = 18.sp * barK.coerceIn(0.8f, 1.6f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 12.dp * barK))
                 }
+                if (!carDrivingOnly) {
                 val open = engine.prefs.b(PreferenceKeys.QUICKLIST, true)
                 // (the fold arrow and the microphone are sized by the bar: at a lower bar height they used to stand taller than it)
                 val fold = minOf(44.dp * barK, barH)
                 Box(Modifier.padding(end = 4.dp * barK).size(fold).clip(androidx.compose.foundation.shape.CircleShape).carTap("fold") { engine.prefs.put(PreferenceKeys.QUICKLIST, !open) }, contentAlignment = Alignment.Center) {
                     androidx.compose.material3.Icon(if (open) androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp else androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown, null, tint = c.sub, modifier = Modifier.size(fold * 0.64f))
+                }
                 }
                 val mic = minOf((if (small) 38.dp else 44.dp) * barK, barH - 4.dp)
                 Box(Modifier.size(mic).clip(carShape(mic)).background(c.accent).carTap("search-mic") { actions.voiceSearch() }, contentAlignment = Alignment.Center) {
@@ -774,7 +924,7 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 }
             } }
             // (folded away, with everything in it, by the arrow in the bar)
-            if (engine.prefs.b(PreferenceKeys.QUICKLIST, true) && !tile) {
+            if (!carDrivingOnly && engine.prefs.b(PreferenceKeys.QUICKLIST, true) && !tile) {
                 if (short) CarChipsCompact(engine, actions) { bar(true) } else Box(Modifier.onSizeChanged { chipsPx = it.height }) { CarChips(engine, actions, chipsBudget) { bar(true) } }
             } else bar(false)
         } }
@@ -811,10 +961,31 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             Text("${Math.round(t)}°", color = c.text, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
         }
 
+        // the places card on a wide screen: under the turn card, as wide as it; beside it where there is no room under it. (Drawn before the
+        // warnings, so one is never under it)
+        if (placesOpen && !portrait) {
+            val turnBottom = if (showTurn) with(dens) { (aboveH + (if (speedUnderTurn) speedUnderH else 0)).toDp() } + 10.dp else 0.dp
+            val under = maxHeight - top - bottom - turnBottom
+            // (the speed keeps its corner)
+            val speedRoom = 96.dp * speedScale
+            val besideAt = left + turnCardW + 10.dp
+            val beside = maxWidth - besideAt - farIns - 8.dp - (if (carSpeedLeft || speedUnderTurn) 0.dp else speedRoom)
+            val aside = under < 250.dp * cardScale && beside >= 280.dp
+            val from = if (aside) besideAt else left + (if (carSpeedLeft) speedRoom else 0.dp)
+            Box(Modifier.align(al(Alignment.BottomStart)).pads(start = from, bottom = bottom).width(if (aside) minOf(beside, 440.dp * cardScale) else turnCardW)
+                .heightIn(max = (if (aside) maxHeight - top - bottom else under).coerceAtLeast(1.dp))) {
+                CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { CarPlacesPanel(engine, actions) }
+            }
+        }
+
         // alerts (cameras, limits, hazards...): beside the turn card on wide screens, under it on tall ones
         val below = if (showTurn && turnH > 0) with(dens) { turnH.toDp() } + 10.dp else if (engine.route == null && topBlockH > 0) with(dens) { topBlockH.toDp() } + 10.dp else 0.dp
         // (a narrow split screen has no room beside the turn card: squeezed in there the alert was a sliver that couldn't be read, so it goes under it)
         val alertSide = if (showTurn && turnW > 0) left + with(dens) { turnW.toDp() } + 10.dp else 0.dp
+        // (with the cards on the right Report is the app's own button, down the left: it stays too, on its own, #768)
+        val reportStays = engine.prefs.b(PreferenceKeys.CAR_REPORT_KEEP, true)
+        val sideOn = sideRow && (stripUp || reportStays) && !previewing && !arriving && !settingsOpen && !searching && !stopsOpen && !choosing && !placesOpen && !CarReportCard.open &&
+            !(carDrivingOnly && com.headunit.launcher.car.CarPanel.open)
         val alertUnder = !portrait && showTurn && turnW > 0 && maxWidth - alertSide - maxOf(rightTop, maxWidth * 0.30f) < 200.dp
         // (the trip figures in a column under the turn card can leave no room at all under them, and the warning went off the bottom of the
         // screen: the column makes way while it's up. Once gone it stays gone until
@@ -823,16 +994,17 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             if (alert == null || !tripCol) colAway = false
             else if (alertUnder && maxHeight - top - bottom - below < (if (alert?.voteId?.isNotBlank() == true) 150.dp else 84.dp)) colAway = true
         }
-        val alertMod = if (alertUnder) Modifier.align(Alignment.TopStart).padding(start = left, end = rightTop, top = top + below)
-            else if (portrait) Modifier.align(Alignment.TopStart).padding(start = left, end = rightTop + 64.dp, top = top + below)
+        val alertMod = if (alertUnder) Modifier.align(al(Alignment.TopStart)).pads(start = left, end = rightTop, top = top + below)
+            else if (tall) Modifier.align(al(Alignment.TopStart)).pads(start = left, top = top + below).width(turnCardW)
+            else if (portrait) Modifier.align(al(Alignment.TopStart)).pads(start = left, end = rightTop + 64.dp, top = top + below)
             // (beside the turn card, from where it actually ends: it was started 42% of the way across, which a turn card of that
             // width, set in from the edge, ran a little past, so the two overlapped)
-            else Modifier.align(Alignment.TopCenter).padding(top = top,
+            else Modifier.align(Alignment.TopCenter).pads(top = top,
                 start = if (showTurn && turnW > 0) left + with(dens) { turnW.toDp() } + 10.dp else if (guiding) maxWidth * 0.42f + left
                     // (no route: beside the search bar and what is under it, not over them)
                     else if (!covered && engine.route == null && topBlockW > 0 && (mapUi || searchBtnCar)) left + with(dens) { topBlockW.toDp() } + 10.dp
                     // fork FR : pas sous la bulle de température en haut
-                    else if (tempOn && !tempAtSound && engine.route == null && !arriving) left + topW + 12.dp + tempGap else left, end = maxOf(rightTop, maxWidth * 0.30f))
+                    else if (tempOn && !tempAtSound && engine.route == null && !arriving) left + topW + 12.dp + tempGap else left, end = maxOf(rightTop + (if (sideOn) with(dens) { sideW.toDp() } + 8.dp else 0.dp), maxWidth * 0.30f))
         // (only that roadworks pop-up: another one, "Road closed ahead", still shows)
         val worksPopup = worksOnCard && alert?.kind == "incident" && alert?.text?.startsWith(L.t("Roadworks")) == true
         // (Horizon: a strip across the top of the trip card instead, as on the phone and head unit; the pop-up is for when that card isn't up)
@@ -846,35 +1018,43 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
 
         // the first report made on Android Auto: may it be shared with other drivers? (asked once, over the map)
         if (engine.askShare && !searching && !settingsOpen) ShareReportsCard(engine, car = true,
-            Modifier.align(Alignment.Center).padding(start = left, top = top, end = insR + 8.dp, bottom = bottom))
+            Modifier.align(Alignment.Center).pads(start = left, top = top, end = farIns + 8.dp, bottom = bottom).zIndex(6f))
 
         // the search card: over the map from the left edge to Android Auto's zoom buttons (its other buttons give way to one
         // Close button while it's open, see MapScreen)
-        if (searching) CarSearchPanel(engine, actions, small, Modifier.padding(start = left, top = top, end = insR + 8.dp, bottom = bottom).fillMaxSize())
+        if (searching) CarSearchPanel(engine, actions, small, Modifier.pads(start = left, top = top, end = farIns + 8.dp, bottom = bottom).fillMaxSize())
 
-        if (stopsOpen) CarStopsPanel(engine, actions, small, Modifier.padding(start = left, top = top, end = insR + 8.dp, bottom = bottom).fillMaxSize())
+        if (stopsOpen) CarStopsPanel(engine, actions, small, Modifier.pads(start = left, top = top, end = farIns + 8.dp, bottom = bottom).fillMaxSize())
         // a place's card (tapped on the map, or picked from the search): Go, or Add stop on a route
         if (!searching && !arriving && !stopsOpen && !settingsOpen) engine.here?.let { h ->
-            Box(Modifier.align(Alignment.BottomCenter).padding(start = left, end = rightBottom, bottom = bottom)) { CarHereCard(engine, h) }
+            Box((if (tall) Modifier.align(al(Alignment.BottomStart)).pads(start = left, bottom = bottom).width(turnCardW) else Modifier.align(Alignment.BottomCenter).pads(start = left, end = rightBottom, bottom = bottom))) { CarHereCard(engine, h) }
         }
         // (in the middle of what's clear of the turn card, which stays up)
         if (choosing) engine.choose?.let { p ->
-            Box(Modifier.align(Alignment.BottomCenter).padding(start = left, end = rightBottom, bottom = bottom)) { CarChooseCard(engine, p) }
+            Box((if (tall) Modifier.align(al(Alignment.BottomStart)).pads(start = left, bottom = bottom).width(turnCardW) else Modifier.align(Alignment.BottomCenter).pads(start = left, end = rightBottom, bottom = bottom))) { CarChooseCard(engine, p) }
         }
 
         if (settingsOpen) {
-            CarSettingsPanel(engine, actions, small, Modifier.padding(start = left, top = top, end = insR + 8.dp, bottom = bottom).fillMaxSize())
+            CarSettingsPanel(engine, actions, small, Modifier.pads(start = left, top = top, end = farIns + 8.dp, bottom = bottom).fillMaxSize())
+        }
+        // the buttons that don't fit beside the cards in Android Auto's own row, while those are up
+        val sideUnder = if (portrait) below + (if (!guiding && !small && soundBtn) 62.dp * buttonScale else 0.dp) else 0.dp
+        AnimatedVisibility(sideOn, Modifier.align(al(Alignment.TopEnd)).pads(end = insL + edge, top = top + sideUnder).onSizeChanged { sideH = it.height; sideW = it.width }, enter = fadeIn(), exit = fadeOut()) {
+            val room = (maxHeight - top - sideUnder - bottom - with(dens) { farSpeedH.toDp() } - 10.dp).coerceAtLeast(1.dp)
+            CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) { SideButtons(engine, actions, guiding, room / buttonScale, reportOnly = !stripUp) }
         }
         // quick reports (the flag on the trip card): top right, beside Android Auto's own buttons (GitHub #290)
         if (!carDrivingOnly && CarReportCard.open && guiding && !covered && !arriving) {
-            Box(Modifier.align(Alignment.TopEnd).padding(top = top, end = rightTop + 8.dp)) { CarReportPanel(engine) }
+            Box(Modifier.align(al(Alignment.TopEnd)).pads(top = top, end = rightTop + 8.dp)) { CarReportPanel(engine) }
         }
 
+        // (the speed set to the top goes under those buttons)
+        val sideEnd = if (sideOn && !portrait) top + with(dens) { sideH.toDp() } + 8.dp else 0.dp
         if (!previewing && !arriving && !covered) {
             val hazards: @Composable () -> Unit = {
                 // (only when there's no turn card to carry them)
                 if (!showTurn && (incShown || camShown)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (incShown && inc != null) HazardBadge("incident", L.t(inc.label), Geo.fmtDist(inc.dist, engine.imperial))
+                    if (incShown && inc != null) HazardBadge("incident", L.t(inc.label), inc.left?.let { "${Geo.fmtDist(it, engine.imperial)} ${L.t("left")}" } ?: Geo.fmtDist(inc.dist, engine.imperial))
                     if (camShown && cam != null) HazardBadge("camera", engine.camName(), Geo.fmtNear(cam.toDouble(), engine.imperial))
                 }
             }
@@ -884,45 +1064,71 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 // your speed on the right above it
                 var tripPx by remember { mutableStateOf(0) }
                 // (while guiding, the sound button is on the trip card)
-                if (!guiding && !small && soundBtn) CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) {
-                    ImmRound(engine.soundIcon(), "sound", { engine.cycleSound() }, Modifier.align(Alignment.TopEnd).padding(end = rightTop, top = top + below))
+                if (!guiding && !small && soundBtn && !placesOpen) CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) {
+                    ImmRound(engine.soundIcon(), "sound", { engine.cycleSound() }, Modifier.align(al(Alignment.TopEnd)).pads(end = rightTop, top = top + below))
                 }
-                Column(
+                // (at most half the screen, so the road ahead stays clear)
+                val placesMax = (maxHeight * 0.52f).coerceAtMost((maxHeight - top - bottom - below).coerceAtLeast(1.dp))
+                val places: @Composable () -> Unit = { Box(Modifier.heightIn(max = placesMax)) {
+                    CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { CarPlacesPanel(engine, actions, Modifier.fillMaxWidth()) } } }
+                // (on a narrow split screen it lies down: standing up it reached the turn card)
+                val speed: @Composable () -> Unit = { CompositionLocalProvider(LocalDensity provides Density(dens.density * speedScale, dens.fontScale),
+                    LocalDockSpeed provides (if (upTile) 2 else LocalDockSpeed.current)) { ImmSpeed(engine) } }
+                // the trip card under the turn card's column, as wide as it, with the speed level with it in the other corner (Card positions >
+                // Speedometer on "Left": above the trip card)
+                if (tall) {
+                    val speedLeft = carSpeedSide == "left"
+                    if (!speedLeft) Box(Modifier.align(al(Alignment.BottomEnd)).pads(end = rightBottom, bottom = bottom).onGloballyPositioned { cover(1, it.boundsInRoot()) }) { speed() }
+                    Column(Modifier.align(al(Alignment.BottomStart)).pads(start = left, bottom = bottom).width(turnCardW).onSizeChanged { bottomColH = it.height }
+                        .onGloballyPositioned { engine.bottomCover = ((vT + vH - it.boundsInRoot().top) / vH).coerceIn(0f, 0.6f).toDouble(); cover(2, it.boundsInRoot()) },
+                        verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = if (mir) Alignment.End else Alignment.Start) {
+                        if (speedLeft) speed()
+                        hazards()
+                        if (placesOpen) places()
+                        else if (guiding) CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) { TripCard(engine, actions, alertAlone = alertAlone, fill = true, buttonsShown = true, bar = true) }
+                    }
+                } else Column(
                     Modifier.align(Alignment.BottomStart).padding(start = left, bottom = bottom)
-                        .width((maxWidth - left - rightBottom).coerceAtLeast(0.dp).coerceAtMost(620.dp)).onSizeChanged { bottomColH = it.height }
-                        .onGloballyPositioned { engine.bottomCover = ((vT + vH - it.boundsInRoot().top) / vH).coerceIn(0f, 0.6f).toDouble() },
+                        .width((maxWidth - left - rightBottom).coerceAtLeast(0.dp)).onSizeChanged { bottomColH = it.height }
+                        .onGloballyPositioned { engine.bottomCover = ((vT + vH - it.boundsInRoot().top) / vH).coerceIn(0f, 0.6f).toDouble(); cover(1, it.boundsInRoot()) },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (guiding && tripCol) CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { FasterCard(engine, Modifier.fillMaxWidth()) }
+                    if (guiding && tripCol) CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) { FasterCard(engine, Modifier.fillMaxWidth()) }
                     // (the row keeps the speed's height, so the hazards line up with it)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Box(Modifier.weight(1f)) { hazards() }
-                        Box(Modifier.padding(start = 30.dp, top = 14.dp)) { CompositionLocalProvider(LocalDensity provides Density(dens.density * speedScale, dens.fontScale)) { ImmSpeed(engine) } }
+                        // (Card positions > Speedometer on "Left" works here too)
+                        if (carSpeedSide == "left") { Box(Modifier.padding(end = 30.dp, top = 14.dp)) { speed() }; Box(Modifier.weight(1f)) { hazards() } }
+                        else { Box(Modifier.weight(1f)) { hazards() }; Box(Modifier.padding(start = 30.dp, top = 14.dp)) { speed() } }
                     }
-                    if (guiding) CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { Box(Modifier.onSizeChanged { tripPx = it.height }) { TripCard(engine, actions, alertAlone = alertAlone, fill = !small, oneLine = small, buttonsShown = !tile, bar = !slim) } }
+                    if (placesOpen) places()
+                    else if (guiding) CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) { Box(Modifier.onSizeChanged { tripPx = it.height }) { TripCard(engine, actions, alertAlone = alertAlone, fill = !small, oneLine = small, buttonsShown = !tile, bar = !slim) } }
                 }
             } else {
                 var leftColW by remember { mutableStateOf(0) }
                 var leftColH by remember { mutableStateOf(0) }
                 var speedW by remember { mutableStateOf(0) }
+                // (the speedometer's own width standing up, and the width of the coming limits when they're beside it)
+                var speedUpW by remember(speedScale) { mutableStateOf(0) }
+                var limitsW by remember(speedScale) { mutableStateOf(with(dens) { (130.dp * speedScale).roundToPx() }) }
                 // Android Auto's split screen (the map in a tile beside another app: the surface stays full size and only the
                 // tile's part of it is visible): while navigating, the trip strip is a bar docked along the tile's bottom edge,
                 // centred, as Google Maps has it, instead of floating above the edge beside the other cards
                 val split = splitView
-                val tripDocked = split && small && guiding && !tripCol
+                val tripDocked = split && small && guiding && !tripCol && !placesOpen
                 var dockH by remember { mutableStateOf(0) }
                 // (right down on the edge: Android Auto leaves a small margin for the tile's rounded corners, which the bar's
                 // own rounded top doesn't need. A big bottom inset is something really covering the map, so that's kept clear)
                 val dockBottom = if (with(dens) { insB.toPx() } < hPx * 0.12f) 0.dp else insB
                 val colBottom = if (tripDocked) dockBottom + with(dens) { dockH.toDp() } + 8.dp else bottom
                 Column(
-                    Modifier.align(Alignment.BottomStart).padding(start = left, bottom = colBottom).onSizeChanged { leftColW = it.width; leftColH = it.height; bottomColH = it.height }
-                        .onGloballyPositioned { report(1, it.boundsInRoot()) },
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Modifier.align(al(Alignment.BottomStart)).pads(start = left, bottom = colBottom).onSizeChanged { leftColW = it.width; leftColH = it.height; bottomColH = it.height }
+                        .onGloballyPositioned { report(1, it.boundsInRoot()); cover(3, it.boundsInRoot()) },
+                    verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = if (mir) Alignment.End else Alignment.Start,
                 ) {
-                    if (guiding && tripCol) CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { FasterCard(engine, Modifier.widthIn(max = 520.dp)) }
+                    CoverGone(engine, 3)
+                    if (guiding && tripCol) CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) { FasterCard(engine, Modifier.widthIn(max = 520.dp)) }
                     // (while guiding, the sound button is on the trip card instead of a pill of its own)
-                    if (!guiding && ((!small && soundBtn) || tempAtSound)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!guiding && !placesOpen && ((!small && soundBtn) || tempAtSound)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (!small && soundBtn) CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) { SoundPill(engine) }
                         if (tempAtSound) CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) { tempBubble(Modifier) }
                     }
@@ -932,18 +1138,19 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                         // while navigating. Bottom right, it slid in and out with Android Auto's zoom buttons, sat on the Mapbox logo,
                         // and went up the side whenever the trip strip needed the room
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CompositionLocalProvider(LocalDensity provides Density(dens.density * speedScale, dens.fontScale)) { ImmSpeed(engine) }
+                            if (!mir) CompositionLocalProvider(LocalDensity provides Density(dens.density * speedScale, dens.fontScale)) { ImmSpeed(engine) }
                             // (allowed to shrink, so on the narrowest tiles it gives way rather than pushing past the edge)
-                            if (guiding && carTripAt == "auto" && !tripDocked && !tripCol) Box(Modifier.weight(1f, fill = false)) { CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { TripCard(engine, actions, alertAlone = alertAlone, fill = false, oneLine = small, buttonsShown = !tile, bar = !slim) } }
+                            if (guiding && carTripAt == "auto" && !tripDocked && !tripCol && !placesOpen) Box(Modifier.weight(1f, fill = false)) { CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) { TripCard(engine, actions, alertAlone = alertAlone, fill = false, oneLine = small, buttonsShown = !tile, bar = !slim) } }
+                            if (mir) CompositionLocalProvider(LocalDensity provides Density(dens.density * speedScale, dens.fontScale)) { ImmSpeed(engine) }
                             if (tempAtTrip && !tripDocked && !tripCol) CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) { tempBubble(Modifier.align(Alignment.CenterVertically)) }
                         }
-                    } else if (guiding && carTripAt == "auto" && !tripDocked && !tripCol) {
+                    } else if (guiding && carTripAt == "auto" && !tripDocked && !tripCol && !placesOpen) {
                         // as wide as the turn card above it (with more than a couple of buttons picked for it, it needs its own width)
                         // (Add stop doesn't count: it sits at the end of the route bar, not among the buttons)
                         val sameW = (carTripButtonsOn(engine.prefs) - "stop").size <= 2
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(if (sameW) Modifier.width(turnCardW) else Modifier) {
-                                CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { TripCard(engine, actions, alertAlone = alertAlone, fill = sameW, oneLine = small, buttonsShown = !tile, bar = !slim, minW = if (sameW) 0.dp else turnCardW / cardScale) }
+                        Box(if (sameW) Modifier.width(turnCardW) else Modifier) {
+                            CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) { TripCard(engine, actions, alertAlone = alertAlone, fill = sameW, oneLine = small, buttonsShown = !tile, bar = !slim, minW = if (sameW) 0.dp else turnCardW / tripScale) }
                             }
                             if (tempAtTrip) CompositionLocalProvider(LocalDensity provides Density(dens.density * buttonScale, dens.fontScale)) { tempBubble(Modifier) }
                         }
@@ -953,16 +1160,22 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 // it would run into the cards on the left, it sits above them instead
                 // (with some leeway before it moves back down: right on the edge, the cards' width changes with their text, and the
                 // speed sign kept jumping up and down between the two places)
-                val needPx = with(dens) { (left + 16.dp + 34.dp + rightBottom).toPx() } + leftColW + speedW
+                // (Android Auto's buttons are only counted once: in split screen the free part often has them taken out already)
+                val columnOut = a != null && (seenWider || (a.top >= aaBtn * 0.8f && wPx - a.right in aaBtn * 0.9f..aaBtn * 1.5f))
+                val sideRoom = with(dens) { (left + 16.dp + 34.dp + (if (columnOut && !mir && !portrait) minOf(rightBottom, insR + 6.dp) else rightBottom)).toPx() } + leftColW
+                // (by the speedometer standing up, without the coming limits beside it: those go on top of it instead when there's no room.
+                // They made it jump up above the trip card, and it stayed there, being wider lying down, JMonkeyy64)
+                val needPx = sideRoom + if (speedUpW > 0) speedUpW else speedW
                 var crowdedHeld by remember { mutableStateOf(false) }
                 val crowdedNow = needPx > wPx
                 val roomy = needPx + with(dens) { 48.dp.toPx() } < wPx
+                val limitsOnTop = splitView && !portrait && sideRoom + speedUpW + limitsW > wPx
                 androidx.compose.runtime.SideEffect { if (crowdedNow) crowdedHeld = true else if (roomy) crowdedHeld = false }
                 val crowded = crowdedNow || crowdedHeld
                 // Down in the bottom corner, level with the trip card and just left of Android Auto's zoom and re-centre buttons
                 // (halfway up the side it looked lost in the middle of the screen)
                 // (no route, on half a split screen: the recent places reach down to where the speed stands, so it lies down there too)
-                val underTop = !guiding && !crowded && topBlockW > 0 && speedW > 0 && with(dens) { (left + 16.dp).toPx() + insR.toPx() } + topBlockW + speedW > wPx
+                val underTop = !guiding && !crowded && topBlockW > 0 && speedW > 0 && with(dens) { (left + 16.dp).toPx() + farIns.toPx() } + topBlockW + speedW > wPx
                 val speedBottom = if (crowded && leftColH > 0) colBottom + with(dens) { leftColH.toDp() } + 10.dp else colBottom
                 // right up against the edge of the clear map: Android Auto reports the part of the screen its own buttons leave free,
                 // which shrinks while its zoom and re-centre buttons are showing, so the sign sits just beside them then and slides
@@ -971,38 +1184,43 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
                 // (small screens often aren't told when the buttons hide, nor always when they come back, so it goes by the time since they
                 // came up as well, #757. Only on a car screen that has passed on a touch: one worked by a knob may never hide them)
                 val aaPx = LocalAaDpPx.current
-                val touch = engine.prefs.b(PreferenceKeys.CAR_TAPS_SEEN, false)
+                val touch = aaTouch
                 val freeR = if (portrait || a == null || !touch || splitView) insR else with(dens) {
-                    com.headunit.launcher.ScreenFit.speedRight(wPx, a.right.toFloat(), a.top.toFloat(), CarButtons.stableRight.toFloat(), aaPx, stripShown).toDp() }
-                val speedEnd by androidx.compose.animation.core.animateDpAsState(freeR + 6.dp, tween(280), label = "speedEnd")
+                    com.headunit.launcher.ScreenFit.speedRight(wPx, a.right.toFloat(), a.top.toFloat(), CarButtons.stableRight.toFloat(), aaPx, stripTimed, CarButtons.tileEdge).toDp() }
+                val speedEnd by androidx.compose.animation.core.animateDpAsState(if (mir) insL + edge else freeR + 6.dp, tween(280), label = "speedEnd")
                 // (Settings > Android Auto > Speed position on the car screen: bottom as always, or up the side, clear of the cards on
                 // the left; at the top it sits below Android Auto's own buttons in the top corner)
                 // (right up in the corner of the screen, or of the tile in split screen: the visible area Android Auto reports
                 // still leaves room for its buttons there, folded away or not, so it isn't gone by here)
                 val cornerGap = with(dens) { 12f.toDp() } + 2.dp
-                val speedMod = if (speedCorner) Modifier.align(Alignment.TopEnd).padding(end = if (splitView) insR + 6.dp else cornerGap, top = if (splitView) insT + 6.dp else cornerGap, start = 34.dp, bottom = bottom)
-                    else if (speedTopRight) Modifier.align(Alignment.TopEnd).padding(end = speedEnd, top = top + 72.dp, start = 34.dp, bottom = bottom)
-                    else Modifier.align(Alignment.BottomEnd).padding(end = speedEnd, bottom = speedBottom, start = 34.dp, top = 20.dp)
+                val speedMod = if (speedCorner) Modifier.align(al(Alignment.TopEnd)).pads(end = if (mir) maxOf(insL, cornerGap) else if (splitView) insR + 6.dp else cornerGap, top = maxOf(if (splitView) insT + 6.dp else cornerGap, sideEnd), start = 34.dp, bottom = bottom)
+                    else if (speedTopRight) Modifier.align(al(Alignment.TopEnd)).pads(end = speedEnd, top = if (mir) maxOf(insT + edge, sideEnd) else top + 72.dp, start = 34.dp, bottom = bottom)
+                    else Modifier.align(al(Alignment.BottomEnd)).pads(end = speedEnd, bottom = speedBottom, start = 34.dp, top = 20.dp)
                 // Card positions (Settings > Android Auto): the trip card in the middle or on the right, along the bottom
                 if (tripDocked) Box(
                     Modifier.align(Alignment.BottomStart).padding(start = insL, end = insR, bottom = dockBottom).fillMaxWidth(),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) {
-                        Box(Modifier.onSizeChanged { dockH = it.height }) { TripCard(engine, actions, alertAlone = alertAlone, fill = false, oneLine = true, buttonsShown = !tile, docked = true) }
+                    CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) {
+                        Box(Modifier.onSizeChanged { dockH = it.height }.onGloballyPositioned { cover(5, it.boundsInRoot()) }) { CoverGone(engine, 5); TripCard(engine, actions, alertAlone = alertAlone, fill = false, oneLine = true, buttonsShown = !tile, docked = true) }
                     }
                 }
-                if (guiding && carTripAt != "auto" && !tripDocked && !tripCol) Box(
-                    Modifier.align(if (carTripAt == "centre") Alignment.BottomCenter else Alignment.BottomEnd)
-                        .padding(bottom = bottom, end = if (carTripAt == "right") speedEnd else 0.dp)
-                ) { CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { TripCard(engine, actions, alertAlone = alertAlone, fill = false, oneLine = small, buttonsShown = !tile, bar = !slim) } }
+                if (guiding && carTripAt != "auto" && !tripDocked && !tripCol && !placesOpen) Box(
+                    Modifier.align(if (carTripAt == "centre") Alignment.BottomCenter else al(Alignment.BottomEnd))
+                        .pads(bottom = bottom, end = if (carTripAt == "right") speedEnd else 0.dp)
+                        // (your arrow goes above it)
+                        .onGloballyPositioned { engine.bottomCover = ((vT + vH - it.boundsInRoot().top) / vH).coerceIn(0f, 0.6f).toDouble(); cover(5, it.boundsInRoot()) }
+                ) { CoverGone(engine, 5); CompositionLocalProvider(LocalDensity provides Density(dens.density * tripScale, dens.fontScale)) { TripCard(engine, actions, alertAlone = alertAlone, fill = false, oneLine = small, buttonsShown = !tile, bar = !slim) } }
                 // (in the top corner it makes way for Android Auto's buttons, and for the routes box, which opens there)
-                if (!carSpeedLeft && !speedUnderTurn && !(speedCorner && (stripShown || engine.altListOpen))) BoxWithConstraints(speedMod.onSizeChanged { speedW = if (speedTopRight || speedCorner) 0 else it.width }) {
+                if (!carSpeedLeft && !speedUnderTurn && !(speedCorner && !mir && (stripShown || engine.altListOpen))) BoxWithConstraints(speedMod.onGloballyPositioned { cover(4, it.boundsInRoot()) }.onSizeChanged { val up = speedTopRight || speedCorner; speedW = if (up) 0 else it.width; farSpeedH = if (up) 0 else it.height }) {
+                    CoverGone(engine, 4)
                     val availableFit = minOf(1f, (maxWidth.value / 220f).coerceAtLeast(0.25f), (maxHeight.value / 150f).coerceAtLeast(0.25f))
                     val fittedScale = requestedSpeedScale * availableFit * (if (tile) 0.7f else if (short) 0.85f else 1f)
+                    val lying = (crowded || underTop) && !speedCorner && !speedTopRight
                     CompositionLocalProvider(LocalDensity provides Density(dens.density * fittedScale, dens.fontScale), LocalSpeedAtTop provides (speedCorner || speedTopRight),
+                        LocalSpeedRoom provides SpeedRoom(limitsOnTop, { if (!lying) speedUpW = it }, { limitsW = it }),
                         // (Horizon: squeezed above the trip card, it lies down, so it keeps off the turn card)
-                        LocalDockSpeed provides (if ((crowded || underTop) && !speedCorner && !speedTopRight) 2 else 0)) { ImmSpeed(engine) }
+                        LocalDockSpeed provides (if (lying) 2 else 0)) { ImmSpeed(engine) }
                 }
             }
         }
@@ -1020,14 +1238,15 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             val room = with(dens) { (if (splitView && a != null) a.width() else wPx.toInt()).toDp() }
             val cardW = if (portrait) room else minOf(turnCardW, room * 0.6f)
             val meets = aaPx <= 0f || with(dens) { (left + cardW).toPx() } > (a?.right?.toFloat() ?: wPx) - stripPx
-            val cardTop by androidx.compose.animation.core.animateDpAsState(if (portrait || !meets) topTarget else maxOf(topTarget, insT + 4.dp), tween(300), label = "routesTop")
+            val cardTop by androidx.compose.animation.core.animateDpAsState(if (portrait || !meets || mir) topTarget else maxOf(topTarget, insT + 4.dp), tween(300), label = "routesTop")
             val report0: Modifier = Modifier.onGloballyPositioned { q ->
                 val was = engine.panelAt(0); report(0, q.boundsInRoot()); val now = engine.panelAt(0)
                 // (the routes on the map are fitted beside the card, again when it turns out a different size)
-                if ((if (portrait) kotlin.math.abs(was[1] - now[1]) else kotlin.math.abs(was[2] - now[2])) > 0.02f) engine.refitPreview()
+                if ((if (portrait) kotlin.math.abs(was[1] - now[1]) else if (mir) kotlin.math.abs(was[0] - now[0]) else kotlin.math.abs(was[2] - now[2])) > 0.02f) engine.refitPreview()
             }
-            Box((if (portrait) Modifier.align(Alignment.BottomCenter).padding(start = left, end = rightBottom, top = top, bottom = bottom)
-                else Modifier.padding(start = left, top = cardTop, bottom = bottom).width(cardW)).then(report0)) {
+            Box((if (tall) Modifier.align(al(Alignment.BottomStart)).pads(start = left, top = top, bottom = bottom).width(turnCardW)
+                else if (portrait) Modifier.align(Alignment.BottomCenter).padding(start = left, end = rightBottom, top = top, bottom = bottom)
+                else Modifier.align(al(Alignment.TopStart)).pads(start = left, top = cardTop, bottom = bottom).width(cardW)).then(report0)) {
                 // ("Card size" covers the route cards too)
                 CompositionLocalProvider(LocalDensity provides Density(dens.density * cardScale, dens.fontScale)) { CarRoutePreview(engine) }
             }
@@ -1074,7 +1293,9 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             val room = (maxHeight - top - bottom - (if (avgStrip) 64.dp else 0.dp)).coerceAtLeast(1.dp)
             val fit = if (arrH > 0f) (room.value / arrH).coerceIn(0.5f, 1f) else 1f
             // (top left, where the turn card was, on a wide screen; along the bottom of a tall one)
-            Box(Modifier.align(if (portrait) Alignment.BottomCenter else Alignment.TopStart).padding(start = left, end = rightBottom, top = top, bottom = bottom)) {
+            Box(Modifier.align(if (tall) al(Alignment.BottomStart) else if (portrait) Alignment.BottomCenter else al(Alignment.TopStart)).pads(start = left, end = rightBottom, top = top, bottom = bottom).then(if (tall) Modifier.width(turnCardW) else Modifier)
+                // (your arrow keeps clear of it too: it was under it on a short screen)
+                .onGloballyPositioned { if (portrait) engine.bottomCover = ((vT + vH - it.boundsInRoot().top) / vH).coerceIn(0f, 0.6f).toDouble() else report(0, it.boundsInRoot()) }) {
                 CompositionLocalProvider(LocalDensity provides Density(dens.density * fit, dens.fontScale)) {
                   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // (its height in this screen's dp at full size, whatever scale it's drawn at now)
@@ -1155,7 +1376,20 @@ private fun TripColumn(engine: NavEngine, showEnd: Boolean = true) {
  *  the labels under the figures, which were too much on a small screen). */
 @Composable
 private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, alertAlone: Boolean = false, oneLine: Boolean = false, buttonsShown: Boolean = true, docked: Boolean = false, bar: Boolean = false, minW: androidx.compose.ui.unit.Dp = 0.dp) {
-    val e = engine.eta ?: return
+    // as wide as the turn card however big it's set: everything on it a little smaller when it wouldn't fit across, so the arrival
+    // time and the distance are never cut off (lucslav #662)
+    val dens = LocalDensity.current
+    var fit by remember { mutableStateOf(1f) }
+    CompositionLocalProvider(LocalDensity provides Density(dens.density * fit, dens.fontScale)) {
+        TripCardBody(engine, actions, fill, alertAlone, oneLine, buttonsShown, docked, bar, minW) { share -> fit = com.headunit.launcher.ScreenFit.tripFit(fit, share) }
+    }
+}
+
+/** [onFit]: told how the room across compares with what the figures, Add stop and End need (1 = just enough). */
+@Composable
+private fun TripCardBody(engine: NavEngine, actions: CarActions, fill: Boolean, alertAlone: Boolean, oneLine: Boolean, buttonsShown: Boolean, docked: Boolean, bar: Boolean, minW: androidx.compose.ui.unit.Dp, onFit: (Float) -> Unit) {
+    val demo = LocalTripDemo.current
+    val e = demo ?: engine.eta ?: return
     val c = LocalVw.current
     val dc = if (e.noLive) c.text else delayTint(e.delayMin, c.surface)
     // the card is as wide as its figures and buttons (at least 400dp), never the whole screen: the figures used to share a row that
@@ -1176,27 +1410,32 @@ private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, aler
         // Add stop sits at its far end, in the height the bar already takes, so the card is no wider for it (among the buttons it
         // pushed the card out over the road ahead); with no bar it goes with the other buttons
         val onTrip = if (buttonsShown) carTripButtonsOn(engine.prefs) else emptySet()
-        val barShown = engine.showRouteBar && (!oneLine || bar)
+        val barShown = (if (demo != null) engine.prefs.b(PreferenceKeys.ROUTEBAR, true) else engine.showRouteBar) && (!oneLine || bar)
+        // (an example has no route: a plain line with some of it done, in the route bar's place)
+        val routeBar: @Composable (Modifier, Boolean, Boolean) -> Unit = { m, thin, line ->
+            if (demo == null) RouteBar(engine, m, thin = thin, line = line)
+            else Box(m.padding(vertical = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.tile)) { Box(Modifier.fillMaxWidth(0.35f).fillMaxHeight().background(c.accent)) }
+        }
         // (Horizon: the plain progress line with your arrow on it, and Add stop beside End)
         val dock = c.dock && !oneLine
         val pinOnBar = barShown && "stop" in onTrip && !dock
         // "Faster route found" across the top of the card (it was a box of its own floating above it)
         // (roadworks already have their line on the turn card; only whether there is a turn is read here, not its distance)
         val turnUp by remember { derivedStateOf { engine.turn != null } }
-        if (dock) DockAlertStrip(engine, car = true, hide = turnUp && engine.incidentAhead?.label == "Roadworks" && engine.alert?.kind == "incident" && engine.alert?.text?.startsWith(L.t("Roadworks")) == true)
+        if (dock && demo == null) DockAlertStrip(engine, car = true, hide = turnUp && engine.incidentAhead?.label == "Roadworks" && engine.alert?.kind == "incident" && engine.alert?.text?.startsWith(L.t("Roadworks")) == true)
         // ([alertAlone]: no room for both on a tiny split screen, so the warning takes the card's place for the few seconds it's up)
         if (dock && alertAlone && engine.alert != null) return@Column
-        FasterStrip(engine, if (dock) Modifier.fillMaxWidth() else w)
-        if (dock) { if (barShown) RouteBar(engine, Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 9.dp), line = true) }
+        if (demo == null) FasterStrip(engine, if (dock) Modifier.fillMaxWidth() else w)
+        if (dock) { if (barShown) routeBar(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 9.dp), false, true) }
         else if (pinOnBar) Row(w.padding(start = 16.dp, end = 10.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            RouteBar(engine, Modifier.weight(1f), thin = true)
+            routeBar(Modifier.weight(1f), true, false)
             Box(Modifier.padding(start = 8.dp).size(32.dp).clip(carShape(32.dp)).background(c.line).carTap("tripstop") { actions.stops() },
                 contentAlignment = Alignment.Center) {
                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.AddLocationAlt, "Ajouter un arrêt", tint = c.text, modifier = Modifier.size(19.dp))
             }
-        } else if (barShown) RouteBar(engine, w.padding(start = 16.dp, end = 16.dp, top = 6.dp), thin = true)
+        } else if (barShown) routeBar(w.padding(start = 16.dp, end = 16.dp, top = 6.dp), true, false)
         // stops on the way: the next one and when you get there, over the figures for the whole trip (tap for the stops card)
-        val nextStop = engine.via.firstOrNull()
+        val nextStop = if (demo != null) null else engine.via.firstOrNull()
         if (nextStop != null) Row((if (dock) Modifier.fillMaxWidth() else w).carTap("trip-stop") { actions.stops() }.padding(start = 16.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             val n = engine.via.size
             // (sized from the text, so it grows with Text size instead of the number spilling out of it)
@@ -1233,9 +1472,9 @@ private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, aler
             CarStat(e.arrive, L.t("arrive"), c.text, m, share)
             CarStat(Geo.fmtDist(e.dist, engine.imperial), L.t("to go"), c.text, m, share)
             // fork FR : la batterie maintenant et à la borne
-            engine.evCardPct()?.let { engine.evLivePct() }?.let { p -> CarStat("$p%", "batterie", if (p < 10) Bad else if (p < 20) Warn else c.text, m, share) }
-            engine.evCardPct()?.let { engine.evChargerPct() }?.let { p -> CarStat("$p%", "à la borne", if (p < 10) Bad else if (p < 20) Warn else Good, m, share) }
-            engine.evCardPct()?.let { p -> CarStat("$p%", L.t("on arrival") + (if (engine.evHasLearned) " · " + L.t("learned") else ""), if (p < 10) Bad else if (p < 20) Warn else Good, m, share) }
+            (if (demo != null) null else engine.evCardPct())?.let { engine.evLivePct() }?.let { p -> CarStat("$p%", "batterie", if (p < 10) Bad else if (p < 20) Warn else c.text, m, share) }
+            (if (demo != null) null else engine.evCardPct())?.let { engine.evChargerPct() }?.let { p -> CarStat("$p%", "à la borne", if (p < 10) Bad else if (p < 20) Warn else Good, m, share) }
+            (if (demo != null) null else engine.evCardPct())?.let { p -> CarStat("$p%", L.t("on arrival") + (if (engine.evHasLearned) " · " + L.t("learned") else ""), if (p < 10) Bad else if (p < 20) Warn else Good, m, share) }
         }
         // the whole route, and other routes (as in the app): Android Auto has no room left for them among its own buttons
         val small: @Composable (androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit, androidx.compose.ui.unit.Dp) -> Unit = { icon, id, act, sz ->
@@ -1254,6 +1493,8 @@ private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, aler
             // the card a third taller, fahadfadi #743). The room is worked out from the figures' own width, which doesn't depend on the buttons
             val rest = on - "stop" - "end"
             var topW by remember { mutableStateOf(0) }; var figsW by remember { mutableStateOf(0) }; var endW by remember { mutableStateOf(0) }
+            // (in dp, so a width measured at one size of the card still holds at the next: mixing the two had it changing size for ever)
+            var figsDp by remember { mutableStateOf(0f) }; var endDp by remember { mutableStateOf(0f) }
             val inTop = rest.isNotEmpty() && topW > 0 && figsW > 0 && with(dens) {
                 topW - 30.dp.toPx() - figsW - (if ("end" in on) endW + 8.dp.toPx() else 0f) - (rest.size + (if ("stop" in on) 1 else 0)) * (sz + 8.dp).toPx() >= 0f }
             // (just short of the room: all the buttons a little smaller, with a cross for End, rather than a line of their own under it)
@@ -1262,6 +1503,10 @@ private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, aler
                 minOf(sz, ((topW - figsW * 0.86f).toDp() - 30.dp) / n - 8.dp).let { if (it >= 40.dp) it else 0.dp } }
             val oneRow = inTop || slim > 0.dp
             val bs = if (slim > 0.dp) slim else sz
+            if (fill && topW > 0 && figsDp > 0f) androidx.compose.runtime.SideEffect {
+                val need = figsDp * 0.86f + 30f + (if ("stop" in on) sz.value + 8f else 0f) + (if ("end" in on) endDp + 8f else 0f)
+                onFit(topW / (need * dens.density))
+            }
             val restButtons: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { s2 ->
                 if ("overview" in rest) small(androidx.compose.material.icons.Icons.Rounded.ZoomOutMap, "overview", { engine.overview() }, s2)
                 if ("routes" in rest) small(androidx.compose.material.icons.Icons.Rounded.AltRoute, "altroutes", { engine.findAlternatives() }, s2)
@@ -1273,9 +1518,9 @@ private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, aler
                 // (wider than the room left: the whole row of figures a little smaller, to 70% at most, rather than its end cut off, #758)
                 var roomW by remember { mutableStateOf(0) }
                 Row(Modifier.weight(1f).clipToBounds().onSizeChanged { if (it.width != roomW) roomW = it.width }.carTap("trip-figs") { actions.stops() }.wrapContentWidth(Alignment.Start, unbounded = true)
-                    .graphicsLayer { val k = if (figsW > 0 && roomW in 1 until figsW) (roomW.toFloat() / figsW).coerceAtLeast(0.7f) else 1f; scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }.onSizeChanged { if (it.width != figsW) figsW = it.width }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    .graphicsLayer { val k = if (figsW > 0 && roomW in 1 until figsW) (roomW.toFloat() / figsW).coerceAtLeast(0.7f) else 1f; scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }.onSizeChanged { figsDp = it.width / dens.density; if (it.width != figsW) figsW = it.width }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DockFigures(e.arrive, Geo.fmtDur(e.secs), Geo.fmtDist(e.dist, engine.imperial), e.delayMin, e.noLive, car = true)
-                    engine.evCardPct()?.let { p -> CarStat("$p%", L.t("on arrival"), if (p < 10) Bad else if (p < 20) Warn else Good) }
+                    (if (demo != null) null else engine.evCardPct())?.let { p -> CarStat("$p%", L.t("on arrival"), if (p < 10) Bad else if (p < 20) Warn else Good) }
                 }
                 if ("stop" in on) Box(Modifier.size(bs).clip(carShape(bs)).background(c.tile).carTap("tripstop") { actions.stops() }, contentAlignment = Alignment.Center) {
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.AddLocationAlt, L.t("Add stop"), tint = c.accent, modifier = Modifier.size(bs * 0.52f))
@@ -1284,7 +1529,7 @@ private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, aler
                 if ("end" in on && slim > 0.dp) end(bs)
                 else if ("end" in on) {
                     val word = L.t("End")
-                    Box(Modifier.onSizeChanged { if (it.width != endW) endW = it.width }.height(sz).widthIn(min = sz).clip(carShape(sz)).background(DockRed).carTap("end") { engine.endRoute() }.padding(horizontal = if (word.length > 5) 0.dp else 14.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.onSizeChanged { endDp = it.width / dens.density; if (it.width != endW) endW = it.width }.height(sz).widthIn(min = sz).clip(carShape(sz)).background(DockRed).carTap("end") { engine.endRoute() }.padding(horizontal = if (word.length > 5) 0.dp else 14.dp), contentAlignment = Alignment.Center) {
                         // (a longer word for it: the cross, as it pushed the arrival time off the card)
                         if (word.length > 5) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(sz * 0.48f))
                         else Text(word, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
@@ -1295,7 +1540,7 @@ private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, aler
                 val s2 = minOf(sz * 0.88f, (maxWidth - 8.dp * (rest.size - 1)) / rest.size)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { restButtons(s2) }
             }
-            if (!carDrivingOnly) LiveFuelLine(engine, Modifier.padding(start = 18.dp, end = 12.dp, top = 6.dp))
+            if (!carDrivingOnly && demo == null) LiveFuelLine(engine, Modifier.padding(start = 18.dp, end = 12.dp, top = 6.dp))
             androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
             return@Column
         }
@@ -1355,7 +1600,7 @@ private fun TripCard(engine: NavEngine, actions: CarActions, fill: Boolean, aler
             if (on.isNotEmpty()) Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { buttons(40.dp) }
         }
         // what the trip has cost so far (#316; not on the one-line card of a short screen)
-        if (!oneLine && !carDrivingOnly) LiveFuelLine(engine, Modifier.padding(start = 16.dp, end = 12.dp, bottom = 8.dp))
+        if (!oneLine && !carDrivingOnly && demo == null) LiveFuelLine(engine, Modifier.padding(start = 16.dp, end = 12.dp, bottom = 8.dp))
     }
 }
 
@@ -1378,10 +1623,10 @@ private fun CarStat(value: String, label: String, color: Color, modifier: Modifi
 
 /** One hazard along the bottom of the car turn card: its road sign, what it is and how far. */
 @Composable
-private fun CarHazardLine(kind: String, label: String, dist: String) {
+private fun CarHazardLine(kind: String, label: String, dist: String, left: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         AlertSign(com.headunit.launcher.AlertInfo(kind, label), 22.dp)
-        Text("$label " + (if (dist == L.t("Now")) L.t("now") else L.t("in {0}", dist)), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        Text(hazardLineText(label, dist, left), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
     }
 }
@@ -1398,6 +1643,38 @@ private fun ImmRound(icon: androidx.compose.ui.graphics.vector.ImageVector, id: 
         androidx.compose.material3.Icon(icon, null, tint = c.text, modifier = Modifier.size(24.dp))
     }
 }
+
+/**
+ * The app's own strip of buttons on the car screen, on the side away from the cards ([CarButtons.side]): the whole route, other routes and Report
+ * while navigating; Report and Places (and the voice, in the Google Play edition) otherwise. No taller than [room].
+ */
+@Composable
+private fun SideButtons(engine: NavEngine, actions: CarActions, guiding: Boolean, room: Dp, reportOnly: Boolean = false) {
+    val c = LocalVw.current
+    val list = if (reportOnly) listOf("report") else if (guiding) listOf("overview", "routes", "report")
+        else listOfNotNull(if (carDrivingOnly && engine.prefs.b(PreferenceKeys.CAR_SOUND_BTN, true)) "sound" else null, "report", "places")
+    val sz = ((room - 8.dp) / list.size).coerceIn(38.dp, 54.dp)
+    Column(Modifier.panel(6.dp, RoundedCornerShape((sz + 8.dp) / 2), c.surface).padding(4.dp)) {
+        for (id in list) Box(Modifier.size(sz).carTap("side-$id") { when (id) {
+            "overview" -> engine.overview()
+            "routes" -> engine.findAlternatives()
+            "report" -> actions.report()
+            "places" -> actions.places()
+            else -> engine.cycleSound()
+        } }, contentAlignment = Alignment.Center) {
+            if (id == "sound") androidx.compose.material3.Icon(engine.soundIcon(), null, tint = c.text, modifier = Modifier.size(sz * 0.5f))
+            else androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(when (id) {
+                "overview" -> com.headunit.launcher.R.drawable.ic_car_overview
+                "routes" -> com.headunit.launcher.R.drawable.ic_car_altroute
+                "report" -> com.headunit.launcher.R.drawable.ic_car_report
+                else -> com.headunit.launcher.R.drawable.ic_car_star
+            }), null, tint = if (id == "report") DockAmberBtn else c.text, modifier = Modifier.size(sz * 0.5f))
+        }
+    }
+}
+
+/** Report's orange, clear on both the light and the dark cards. */
+private val DockAmberBtn = Color(0xFFF08C00)
 
 private fun NavEngine.soundIcon(): androidx.compose.ui.graphics.vector.ImageVector = when (prefs.i(PreferenceKeys.SOUND_MODE, if (prefs.b(PreferenceKeys.VOICE, true)) 0 else 2).coerceIn(0, 2)) {
     0 -> androidx.compose.material.icons.Icons.Rounded.VolumeUp
@@ -1464,7 +1741,8 @@ private fun CarRoutePreview(engine: NavEngine) {
         Column(Modifier.fillMaxWidth().floating(if (low) 24.dp else 28.dp).padding(if (low) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)) {
-                    if (!low) Text(L.t("Destination"), color = c.sub, fontSize = 15.sp, maxLines = 1)
+                    if (engine.savedOffer) Text(L.t("Saved on your phone").uppercase(), color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else if (!low) Text(L.t("Destination"), color = c.sub, fontSize = 15.sp, maxLines = 1)
                     Text(engine.dest?.name ?: "", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = if (low) 1 else 2, overflow = TextOverflow.Ellipsis)
                 }
                 val b = if (low) 38.dp else 46.dp
@@ -1473,6 +1751,15 @@ private fun CarRoutePreview(engine: NavEngine) {
                 }
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // (above the routes: under them it was out of sight on a short screen)
+                if (engine.avoidingMotorways) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Warn.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Block, null, tint = Warn, modifier = Modifier.size(18.dp))
+                    Text(L.t("Avoiding motorways"), color = c.text, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(c.tile).carTap("use-motorways") { engine.useMotorways() }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)) { Text(L.t("Use motorways"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                }
+                if (engine.fuelSuggestion != null) FuelStopNote(engine, 15, Modifier.inset(if (low) 16.dp else 20.dp)) { t -> carTap("fuel-stop") { t() } }
                 for (i in shown) {
                     val r = rs[i]; val sel = i == engine.active; val shape = RoundedCornerShape(if (low) 16.dp else 20.dp)
                     val via = viaOf(r); val delayMin = Math.round(r.delay / 60.0).toInt(); val mine = mineLine(rs, r)
@@ -1523,11 +1810,15 @@ private fun CarRoutePreview(engine: NavEngine) {
                     .carTap("start") { engine.beginNavigation() }, contentAlignment = Alignment.Center) {
                     if (counting) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(progress.value).background(c.accent))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(L.t(if (engine.demoNext && !carDrivingOnly) "Start demo drive" else if (low || demoOn) "Start" else "Start navigation"), color = Color.White, fontSize = if (low) 15.sp else 17.sp, fontWeight = FontWeight.Bold,
+                        Text(L.t(if (engine.demoNext && !carDrivingOnly) "Start demo drive" else if (low || demoOn || engine.savedOffer) "Start" else "Start navigation"), color = Color.White, fontSize = if (low) 15.sp else 17.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
                         Text(if (counting) L.t("Starting in {0} s", kotlin.math.ceil((1f - progress.value) * countdownSeconds).toInt()) else L.t("Tap to start"), color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp,
                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
                     }
+                }
+                // (the trip saved on the phone: it stays saved, and is offered again next time)
+                if (engine.savedOffer) Box(Modifier.weight(1f).height(btnH).clip(btnShape).background(c.tile).carTap("not-now") { engine.endRoute() }, contentAlignment = Alignment.Center) {
+                    Text(L.t("Not now"), color = c.text, fontSize = if (low) 15.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
                 }
             }
         }

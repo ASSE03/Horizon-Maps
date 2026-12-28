@@ -65,11 +65,29 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
     private fun widths(vararg zw: Pair<Double, Double>): Expression =
         Expression.interpolate(Expression.exponential(1.5f), Expression.zoom(), *zw.map { Expression.stop(it.first, it.second) }.toTypedArray())
 
+    /**
+     * Keeps street names off the route line. The names of the route's own roads are left out already, but a crossing road's name still ran
+     * over the line, and so did the same road under another spelling. A clear picture as wide as the line, set close together along it, takes the
+     * room: the map then finds no place for a street name there. (Shops and town names are placed before it, so they stay.)
+     */
+    private fun keepNamesOff(style: Style) {
+        try {
+            if (style.getLayer("road-label") == null) return
+            style.addSource(GeoJsonSource("nav-clear"))
+            style.addImage("nav-clear", Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { density = 160 })
+            style.addLayerAbove(SymbolLayer("nav-clear", "nav-clear").withProperties(
+                PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE), PropertyFactory.symbolSpacing(24f), PropertyFactory.iconImage("nav-clear"),
+                PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(false), PropertyFactory.iconPadding(1f),
+                PropertyFactory.iconSize(routeW(Math.max(rl.casingK, rl.lineK) / 16.0))).also { it.minZoom = 14f }, "road-label")
+        } catch (e: Throwable) { }
+    }
+
     /** Adds the layers to a newly loaded style: the lines just under the 3D buildings (so buildings in front hide them), the rest on top. */
     fun install(style: Style) {
         st = style
         try {
-            for (id in listOf("nav-alts", "nav-done", "nav-track", "nav-dest", "nav-sign", "nav-flags")) style.addSource(GeoJsonSource(id))
+            keepNamesOff(style)
+            for (id in listOf("nav-alts", "nav-done", "nav-done-start", "nav-track", "nav-dest", "nav-sign", "nav-flags")) style.addSource(GeoJsonSource(id))
             // (the route knows how far along it each point is, so the glow can start at the car: see [pushGlow])
             style.addSource(GeoJsonSource("nav-route", GeoJsonOptions().withLineMetrics(true)))
             style.addSource(GeoJsonSource("nav-sev"))
@@ -123,6 +141,13 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
             low(LineLayer("nav-done-casing", "nav-done").withProperties(
                 PropertyFactory.lineColor(rl.doneCasing), PropertyFactory.lineCap(Property.LINE_CAP_BUTT), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                 PropertyFactory.lineWidth(routeW(rl.casingK)), PropertyFactory.lineOpacity(0.9f)))
+            // (and round where it starts, as the blue is there: with a flat end the blue's round tip stuck out behind it)
+            low(LineLayer("nav-done-tip-casing", "nav-done-start").withProperties(
+                PropertyFactory.lineColor(rl.doneCasing), PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineWidth(routeW(rl.casingK))))
+            low(LineLayer("nav-done-tip", "nav-done-start").withProperties(
+                PropertyFactory.lineColor(rl.doneLine), PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineWidth(routeW(rl.lineK))))
             low(LineLayer("nav-done-line", "nav-done").withProperties(
                 PropertyFactory.lineColor(rl.doneLine), PropertyFactory.lineCap(Property.LINE_CAP_BUTT), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                 PropertyFactory.lineWidth(routeW(rl.lineK))))
@@ -151,7 +176,7 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
         arrow?.let { try { style.addImage("nav-arrow", it) } catch (e: Throwable) { } }
         rl.chevron?.let { try { style.addImage("nav-chev", it) } catch (e: Throwable) { } }
         signBmp?.let { try { style.addImage("nav-sign", it) } catch (e: Throwable) { } }
-        pushRadar(); pushRoute(); pushTraffic(); pushDone(); pushTrack(); pushDest(); pushSign(); pushFlags(); me(meAt, meH); pushRouteNames()
+        pushRadar(); pushRoute(); pushTraffic(); doneTip = null; pushDone(); pushTrack(); pushDest(); pushSign(); pushFlags(); me(meAt, meH); pushRouteNames()
         ovAdded.clear(); ovSources.clear(); ovImgsIn.clear()
         installOverlays()
     }
@@ -183,6 +208,8 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
     /** Told how wide the route is drawn, edge and all, zoom by zoom. */
     var onRouteWide: ((List<Pair<Double, Double>>) -> Unit)? = null
         set(v) { field = v; v?.invoke(wide()) }
+    /** Told how far along the route you are (the number of its piece). */
+    var onAhead: ((Int) -> Unit)? = null
     private fun wide() = rl.stops.map { it.first to it.second * Math.max(rl.casingK, rl.lineK) }
     override fun weather(code: Int?) { if (elsewhere { weather(code) }) return; onWeather?.invoke(code) }
     override fun furniture(kind: String, pts: DoubleArray, k: Double) {
@@ -194,13 +221,13 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
         street?.set(i, pts, k)
         try { map.triggerRepaint() } catch (e: Throwable) { }
     }
-    override fun car(body: String?, parts: String?, colour: Int, tint: Boolean, pxPerUnit: Double, glowBody: Double, glowParts: Double, turn: Double) {
-        if (elsewhere { car(body, parts, colour, tint, pxPerUnit, glowBody, glowParts, turn) }) return
+    override fun car(body: String?, parts: String?, colour: Int, tint: Boolean, pxPerUnit: Double, glowBody: Double, glowParts: Double, turn: Double, carPx: Double) {
+        if (elsewhere { car(body, parts, colour, tint, pxPerUnit, glowBody, glowParts, turn, carPx) }) return
         // (your own model is a file, read in the background: the flat arrow shows until it's ready, and stays if it can't be read)
         val own = body != null && body.startsWith("/")
         val ok = body != null && parts != null && body != "own"
         val sm = street
-        street?.car = if (ok) StreetModels.Car(body!!, parts!!, colour, tint, pxPerUnit, glowBody, glowParts, turn) else null
+        street?.car = if (ok) StreetModels.Car(body!!, parts!!, colour, tint, pxPerUnit, glowBody, glowParts, turn, carPx) else null
         carMissing = body == "own" || (own && sm?.ownState != 1)
         sm?.onOwn = if (own) { st -> ui.post { if (street === sm && sm.car?.body == body) { carMissing = st != 1; arrowShown(arrowOn); try { map.triggerRepaint() } catch (e: Throwable) { } } } } else null
         arrowShown(arrowOn)
@@ -492,7 +519,8 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
 
     private fun pushRoute() {
         try {
-            src("nav-route")?.setGeoJson(if (route.size >= 2) FeatureCollection.fromFeature(line(route)) else none())
+            val r = if (route.size >= 2) FeatureCollection.fromFeature(line(route)) else none()
+            src("nav-route")?.setGeoJson(r); src("nav-clear")?.setGeoJson(r)
             src("nav-alts")?.setGeoJson(FeatureCollection.fromFeatures(alts.filter { it.size >= 2 }.map { line(it) }))
         } catch (e: Throwable) { }
     }
@@ -546,12 +574,21 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
                 f = ((cum[i] + (cum[i + 1] - cum[i]) * t) / total).coerceIn(0.0, 1.0)
             }
         }
+        onAhead?.invoke(if (f > 0.0) near else 0)
         // (only sent to the map when it has moved on a little: cheap on a slow head unit)
         if (Math.abs(f - glowAt) < 0.0003 && !(f == 0.0 && glowAt != 0.0)) return
         glowAt = f
         try { st?.getLayer("nav-route-glow")?.setProperties(glowFrom(f)) } catch (e: Throwable) { }
     }
-    private fun pushDone() { try { src("nav-done")?.setGeoJson(if (done.size >= 2) FeatureCollection.fromFeature(line(done)) else none()) } catch (e: Throwable) { } }
+    private var doneTip: LL? = null
+    private fun pushDone() {
+        try { src("nav-done")?.setGeoJson(if (done.size >= 2) FeatureCollection.fromFeature(line(done)) else none()) } catch (e: Throwable) { }
+        // its round start: only sent when it moves
+        val tip = MapRouteGeometry.startTip(done)
+        if (tip.firstOrNull() == doneTip) return
+        doneTip = tip.firstOrNull()
+        try { src("nav-done-start")?.setGeoJson(if (tip.size >= 2) FeatureCollection.fromFeature(line(tip)) else none()) } catch (e: Throwable) { }
+    }
 
     override fun track(pts: List<LL>, faint: Boolean) {
         if (elsewhere { track(pts, faint) }) return
@@ -634,12 +671,15 @@ internal class MapLibreNav(private val map: MapLibreMap) : NavMirror {
         try {
             s.getLayer("nav-me-arrow")?.setProperties(PropertyFactory.iconSize(arrowSize.toFloat()))
             s.getLayer("nav-route-line")?.setProperties(PropertyFactory.lineColor(routeColour), PropertyFactory.lineWidth(routeW(route.lineK)))
+            s.getLayer("nav-clear")?.setProperties(PropertyFactory.iconSize(routeW(Math.max(route.casingK, route.lineK) / 16.0)))
             s.getLayer("nav-route-sev")?.setProperties(PropertyFactory.lineWidth(routeW(route.lineK)))
             s.getLayer("nav-route-unknown")?.setProperties(PropertyFactory.lineColor(route.hollow), PropertyFactory.lineWidth(routeW(route.lineK * 0.5)))
             s.getLayer("nav-route-glow")?.setProperties(PropertyFactory.lineColor(routeColour), glowFrom(glowAt), PropertyFactory.lineWidth(routeW(route.glowK)),
                 PropertyFactory.lineOpacity(route.glowOpacity.toFloat()), PropertyFactory.visibility(if (route.glow) Property.VISIBLE else Property.NONE))
             s.getLayer("nav-route-chev")?.setProperties(PropertyFactory.visibility(if (route.chevrons) Property.VISIBLE else Property.NONE))
             s.getLayer("nav-done-casing")?.setProperties(PropertyFactory.lineColor(route.doneCasing), PropertyFactory.lineWidth(routeW(route.casingK)))
+            s.getLayer("nav-done-tip-casing")?.setProperties(PropertyFactory.lineColor(route.doneCasing), PropertyFactory.lineWidth(routeW(route.casingK)))
+            s.getLayer("nav-done-tip")?.setProperties(PropertyFactory.lineColor(route.doneLine), PropertyFactory.lineWidth(routeW(route.lineK)))
             s.getLayer("nav-done-line")?.setProperties(PropertyFactory.lineColor(route.doneLine), PropertyFactory.lineWidth(routeW(route.lineK)))
             s.getLayer("nav-track-line")?.setProperties(PropertyFactory.lineColor(routeColour))
             s.getLayer("nav-route-casing")?.setProperties(PropertyFactory.lineColor(casingColour), PropertyFactory.lineWidth(routeW(route.casingK)),

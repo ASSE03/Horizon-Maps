@@ -21,7 +21,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 - **Show all settings**: every page shows all of its settings straight away.
 *Language and units*
 
-- **Language**: the whole app, directions and Android Auto. *Phone's language* uses English when the phone's isn't one of these. **Missing your language?** asks for it on GitHub.
+- **Language**: the whole app, directions and Android Auto. *Phone's language* uses English when the phone's isn't one of these. English comes as *English (UK)* and *English (US)*; a US English phone in the US gets the American one by itself. **Missing your language?** asks for it on GitHub.
 - **Distance and speed** (miles, miles and yards, or km), **Clock** (12 or 24-hour, or follow the device), **Temperature** (°C or °F).
 - **Driving side**: right-hand drive (UK, cards on the left) or left-hand drive (US, Europe, screen mirrored), or automatic.
 
@@ -39,6 +39,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 
 **Screen**
 - **Full screen**: hides the status and navigation bars. Turn off if your head unit's own bar (climate, home button) gets covered.
+- **Keep clear of the camera when sideways**: on by default. Off lets the buttons and cards use the edge where the camera is, so it may cover part of one.
 - **Keep the screen on**, and **Keep the screen on without a route** (on a phone it otherwise stays on only while you navigate; uses more battery).
 
 ## Map look
@@ -136,7 +137,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 - **Traffic lights**, and **Traffic light size**.
 - **Speed cameras and roadworks**: their icons on the map (the warnings are under [Alerts](#alerts)). **Speed camera size**, **Hazard sign size** (roadworks, closures and hazards) and **Limit sign size on the route** (the speed limit signs where the limit changes).
 - **Zebra crossings**: painted on the road, with Belisha beacons at zebras: on your route, and round you in towns when there's no route. **3D Belisha beacons** off shows flat pictures instead.
-- **Stop signs**: STOP and Give Way signs and yellow box junctions on your route, with a short chime before STOP signs (where OpenStreetMap has them).
+- **Stop signs**: STOP and Give Way signs and yellow box junctions on your route, with the distance beside the next one and a short chime before STOP signs (where OpenStreetMap has them).
 - **Number-plate cameras**: Flock and other automatic number-plate cameras from OpenStreetMap. Map only, no alerts.
 
 **Places on the map**
@@ -245,7 +246,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 - **Search bar at the bottom**: just above the home sheet within reach, with the results above it. Off keeps it at the top.
 
 **While driving**
-- **Where the road name goes**: under the arrow, at the bottom or off. **Road name when driving without a route**, and **Heading next to the road name** ("Heading E").
+- **Where the road name goes**: under the arrow, at the bottom or off. **Road name colour** (under the arrow): blue, or white with black writing. It covers Android Auto too. **Road name when driving without a route**, and **Heading next to the road name** ("Heading E").
 - **Town or district after the road name**: on a second line under the road, for streets that run through more than one town. Off to begin with. It needs no key; the first time you drive in an area it needs a signal.
 - **Clock on the map**: the time with the speedometer, handy when the status bar is covered.
 - **Lock typing while driving**: voice search still works.
@@ -257,6 +258,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 
 **Cameras**
 - **Speed cameras**: spoken and on-screen warnings. **How cameras warn you** picks chime and voice, voice only, chime only or the screen only, and **Camera pop-up** turns the banner on or off (the camera badge on the map shows either way).
+- **Camera warning distance**: 500 m (0.3 miles) or 1 km (0.6 miles) before a camera, and a bit sooner at high speed. Covers your own cameras too.
 - **Off where they're banned**: switches off by itself in France, Germany and Switzerland, which don't allow camera warnings.
 - **My cameras and zones**: speed cameras and speed-check zones you add yourself, kept on this unit and never shared. Add one from the Report button as you pass it, or tap a spot on the map. For a zone, tap once where it starts and again where it ends. Here you can switch their warnings off, change or delete them, and save or load a copy. They follow **Off where they're banned** too.
 - **Average speed checks**: shows your average against the limit.
@@ -264,9 +266,10 @@ Long pages open with their basics, and any setting you've changed. **More settin
 **Hazards**
 - **Other warnings as pop-ups**: schools, speed bumps, average speed checks, weather and the rest. Off, only speed cameras, sharp bends and traffic jams pop up (the rest are still said or chimed).
 - **Welcome to a new state or country**: a message when you cross into another state, region or country, with the usual speed limits and emergency number for a country. Said out loud too while navigating. In countries with very small regions, only the country is announced.
+- **How early to warn**: how far ahead you first hear about roadworks, traffic and accidents: 1, 2 or 8 km (½, 1 or 5 miles), a bit sooner at speed. A second warning comes about 500 m before each one, and closed roads always warn from 8 km.
 - **Roadworks and incidents**, **Roadworks warnings** (off stops the roadworks warning line and voice; accidents and closures still warn) and **Police warnings** (the same, for police directing traffic).
 - **Wrong-way warning**: if you turn the wrong way into a one-way street.
-- **Speed bumps**, **Sharp bends** (striped yellow on the route, with a comfortable speed before each), **Schools at school-run times**, **Level crossings and fords**.
+- **Speed bumps** (a chime and the distance beside the next bump; bumps close together get one, at the first), **Sharp bends** (striped yellow on the route, with a comfortable speed before each), **Schools at school-run times**, **Level crossings and fords**.
 
 **Zones and reminders**
 - **Clean Air Zones and ULEZ**: a warning before you enter a low emission, clean air or charging zone, in the countries the app has zones for.
@@ -275,6 +278,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 **Reports from other drivers**
 - **Show reports from other drivers**: police, crashes, hazards, broken-down cars, mobile cameras, roadworks and closed roads reported by other Horizon drivers show on the map, and pop up with Still there and Gone buttons as you come up to one.
 - **Share my reports**: asked the first time you report something. On, your reports go to other drivers (type, position and direction, with a random ID; never your name, route or speed).
+- **Share with Pusula Maps too**: your reports also go to drivers of Pusula Maps, another navigation app. Only shown once Horizon and Pusula Maps are swapping reports; off until you say yes.
 - **Police reports** and **Mobile speed camera reports**: hide these types. In some countries where warnings about them aren't allowed they're always hidden.
 - **New random ID**: so your next reports can't be linked to your old ones.
 
@@ -308,10 +312,11 @@ Long pages open with their basics, and any setting you've changed. **More settin
 **Vehicle**
 - **Vehicle**: car or lorry. For a lorry, routes avoid low bridges, weight limits and lorry bans for your **Height** (including the load), **Width**, **Length**, **Weight**, **Axle weight** and **Hazardous goods** (avoids tunnels and roads closed to hazardous loads).
 - **Top speed for arrival times**: routes are timed no faster than this, for vans, lorries or towing.
+- **Learn my usual pace**: times how long clear roads really take you, and after about half an hour of driving adjusts arrival times to match. It stays on this device, and turning it off forgets it.
 
 **Avoid**
 - **Avoid toll roads**, or **Avoid tolls only in** chosen countries. **Offer a route without tolls**: when the fastest route uses toll roads, also shows one without them, with how much longer it takes.
-- **Avoid motorways**: *Never*, *Always*, or *Short trips* (**Short trips: under** a distance you choose).
+- **Avoid motorways**: *Never*, *Always*, or *Short trips* (**Short trips: under** a distance you choose). The route screen says "Avoiding motorways" when it applies to a longer trip, with a button to use them again.
 - **Avoid ferries**, **Avoid car trains** (like the Channel Tunnel shuttle), **Avoid unpaved roads**.
 - **Avoid Clean Air Zones and ULEZ**: a zone you start or finish in can't be avoided.
 
@@ -365,12 +370,12 @@ Long pages open with their basics, and any setting you've changed. **More settin
 
 **Fuel prices**
 - **Your fuel**: unleaded, super, diesel, bioethanol (E85), LPG or electric.
-- **Suggest a fuel stop on long trips**: over about 95 miles (150 km), the best-value station along the way, or for an electric car the charging point with the shortest detour.
+- **Suggest a fuel stop**: *Off*, *Long trips* (over about 95 miles or 150 km) or *Always*. The route screen, on Android Auto too, shows the best-value station along the way with a button to add it. For an electric car it's on or off, and suggests the charging point with the shortest detour when the trip needs a charge.
 - **Prices**: UK prices need your own free **Client ID** and **Client secret** from the government's Fuel Finder. **Spotted a wrong price?** reports one.
 - **Fuel prices outside the UK**: free and with no key in France, Austria, Italy, Spain and Portugal. Germany needs a free **Tankerkönig key**; New South Wales and Tasmania a **FuelCheck API key** and **FuelCheck API secret**.
 
 **Your electric car**
-- **Battery estimate on the trip card**: roughly how much battery you'll arrive with, allowing for speed, cold and hills. It's an estimate, not a reading from the car.
+- **Battery estimate on the trip card**: roughly how much battery you'll arrive with, allowing for speed, cold and hills. It shows once the car shares its battery level over Android Auto, or you've set **Battery now** on the route screen. It's an estimate, not a reading from the car.
 - **Learn from your driving**: on Android Auto, learns how your car really uses its battery, when the car shares its battery level. *What your car has learned* shows the figures, with **Forget what it learned**.
 - **Show petrol stations too**: off, *Charging* takes the place of the Fuel button.
 - **Charger speed**: hide chargers slower than 22, 50 or 150 kW (chargers of unknown speed still show).
@@ -400,8 +405,10 @@ Long pages open with their basics, and any setting you've changed. **More settin
 - **Android Auto settings** and **Android Auto app info** (to force stop it after changing its settings).
 - **Not showing in Android Auto?** (GitHub edition): turn on *Unknown sources* in Android Auto's Developer settings, force stop Android Auto and reconnect, or install with the free AAEnabler app.
 - **Cool running**: for phones that get hot. 30 frames a second, a flatter map and no rain or lamp effects. *Automatic* turns it on when the phone reports it's getting hot.
-- **Search bar and places on the map** (GitHub edition): off for a car with a rotary knob (Search, Home and Work move under Places ★). **Hide them after**: they come back when you touch the screen.
-- **Sound button on the map**: sound on / alerts only / muted, when not navigating.
+- **Round screen**: keeps the cards, the speed and your arrow inside the circle of a round car screen, such as a Mini's. *Automatic* does it when the car's map is square; choose *Off* if your screen is square but not round.
+- **Search bar and places on the map**: off for a car with a rotary knob (Search, Home and Work move under Places ★). **Hide them after**: they come back when you touch the screen. In the Google Play edition it is the search bar alone, with no places under it.
+- **Keep the Report button showing**: on by default. Report stays up when Android Auto's other buttons fade. Needs a recent version of Android Auto.
+- **Sound button on the map**: sound on / alerts only / muted, when not navigating. In the Google Play edition it sits in Android Auto's own row of buttons.
 
 **Your car and phone**
 - **Use the car's GPS**: off uses only the phone's GPS. Try off if the arrow turns sideways or lags behind.
@@ -410,13 +417,14 @@ Long pages open with their basics, and any setting you've changed. **More settin
 - **Use car data** and **Speed, battery and position**: lets Android Auto pass on the car's own speed, battery level and position, if your car supports it. Without it, the app uses GPS and the battery % you set.
 
 **Card positions on the car screen**
-- **Trip card**, **Trip card in split screen** (a bar along the bottom or a column on the left), **Speedometer**, **Speedometer style on the car screen** (*Compact* is a small dark pill with the limit and your speed side by side).
+- **Turn card** (*Top left*, *Top right* or *By steering wheel*): top left unless you change it. *By steering wheel* mirrors the whole screen with left-hand drive, as in the app. With the cards on the right, on a touchscreen, the buttons beside them move to a strip on the left.
+- **Trip card**, **Trip card in split screen** (a bar along the bottom or a column under the turn card), **Speedometer**, **Speedometer style on the car screen** (*Compact* is a small dark pill with the limit and your speed side by side).
 
 **Sizes on the car screen**
 - **Car screen size**: *Compact*, *Standard*, *Large* or *Extra large*, quick choices for the overall size.
 - **Overall size on the car screen**, **Speedometer and speed-limit sign size** and **Speed-limit sign size**.
 - **Full turn card when the turn is far off** (on): the turn card stays the same size; off shows one slim line while the turn is still far off.
-- **Card size**, **Turn arrow size**, **Turn card width**, **Turn card height**, **Button size**, **Bar height** (the search bar), **Text size**, **Navigation arrow size** and **Road name size**.
+- **Card size**, **Trip card size** (the arrival time's card on its own), **Turn arrow size**, **Turn card width**, **Turn card height**, **Button size**, **Bar height** (the search bar), **Text size**, **Navigation arrow size** and **Road name size**.
 
 ## Performance
 *Smoothness on slower head units, demo*

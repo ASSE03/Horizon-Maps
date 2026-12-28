@@ -354,7 +354,7 @@ internal fun DockFigures(arrive: String, time: String, dist: String, delayMin: I
     Column {
         // (a 12-hour clock, "2:12 PM", is a little smaller so it fits; a car screen is read from further away than a phone, #758)
         Text(arrive, color = c.text, fontSize = if (arrive.length > 5) (if (car) 19.sp else 17.sp) else if (car) 23.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        Text(dist, color = c.sub, fontSize = if (car) 18.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
+        Text(dist, color = c.sub, fontSize = if (arrive.length > 5) (if (car) 19.sp else 17.sp) else if (car) 23.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -465,7 +465,7 @@ internal fun DockTrip(engine: NavEngine, portrait: Boolean, roomy: Boolean, open
         if (more || prefs.b(PreferenceKeys.SHEET_NEXT_STOP, false)) NextStopLine(engine, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp))
         // electric: roughly what you'll arrive with; tap for the chargers ahead
         engine.evArrivalPct()?.let { pct ->
-            val on = prefs.b(PreferenceKeys.EV_PCT_CARD, true)
+            val on = engine.evLevelKnown && prefs.b(PreferenceKeys.EV_PCT_CARD, true)
             Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp).clip(RoundedCornerShape(50)).background(c.tile).pressClick { engine.showChargers() }.padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 val col = if (pct < 10) Bad else if (pct < 20) Warn else Good
@@ -539,6 +539,15 @@ internal fun DockInside(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalVw provides flat, content = content)
 }
 
+/** The trip planned for later and the one saved for Android Auto, just under the search bar; nothing, with no gap, when there's none. */
+@Composable
+private fun SavedTripSlot(engine: NavEngine, modifier: Modifier) {
+    // (a trip planned for later too: it was only in the recent places, which start folded)
+    if (!engine.cruising && engine.plannedTrips.isNotEmpty()) Box(modifier) { DockInside { PlannedCard(engine) } }
+    if (engine.cruising || engine.prefs.s(PreferenceKeys.SAVED_TRIP, "").isBlank() || com.headunit.launcher.SavedTrip.get(engine.prefs) == null) return
+    Box(modifier) { DockInside { SavedTripCard(engine) } }
+}
+
 /** A newer version is out: its card, there without opening the recent places ([folded]: they're not open, where it would be the first thing). */
 @Composable
 private fun DockUpdate(engine: NavEngine, folded: Boolean, modifier: Modifier) {
@@ -551,7 +560,7 @@ private fun DockUpdate(engine: NavEngine, folded: Boolean, modifier: Modifier) {
     if (folded && next != null && !engine.cruising) Box(modifier) { EventCard(engine, next) }
 }
 
-/** Notices (a planned trip, the parked car, updates...) and the recent places, under the search bar. */
+/** Notices (the parked car, updates...) and the recent places, under the search bar. */
 @Composable
 internal fun DockRecents(engine: NavEngine, maxH: Dp, onOffline: (() -> Unit)? = null) {
     DockInside {
@@ -560,7 +569,6 @@ internal fun DockRecents(engine: NavEngine, maxH: Dp, onOffline: (() -> Unit)? =
             NoticeStack(Int.MAX_VALUE, { n -> L.t("{0} more", n) }, onMore = {}, notices = buildList<@Composable () -> Unit> {
                 // (first in the list while it's open; with the list folded it's just under the search bar: see [DockUpdate])
                 add { AppUpdateCard(engine) }
-                add { PlannedCard(engine) }
                 add { ParkedCard(engine) }
                 add { DepartureNudge(engine) }
                 add { SheetGlance(engine) }
@@ -587,6 +595,8 @@ internal fun DockSearchCard(engine: NavEngine, q: String, bar: @Composable () ->
         } else if (q.isEmpty() && engine.nearbyKind == null) {
             if (find) Box(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp)) { FindRow(engine) }
             if (engine.resume != null) Box(Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 6.dp)) { DockInside { ResumeCard(engine) } }
+            // (always there, not folded away with the recent places: it's waiting to be driven)
+            SavedTripSlot(engine, Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 6.dp))
             DockUpdate(engine, !open, Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 6.dp))
             AnimatedVisibility(open && !engine.cruising, enter = fadeIn(tween(200)) + expandVertically(tween(240)), exit = fadeOut(tween(140)) + shrinkVertically(tween(200))) {
                 Column {
@@ -753,6 +763,7 @@ internal fun DockHome(engine: NavEngine, q: String, bar: (@Composable () -> Unit
         if (!below) return@Column
         // (a trip to carry on with: always there, just under the search bar, whether the recent places are open or not)
         if (bar != null && engine.resume != null) Box(Modifier.padding(top = 9.dp)) { DockInside { ResumeCard(engine) } }
+        if (bar != null) SavedTripSlot(engine, Modifier.padding(top = 9.dp))
         if (bar != null) DockUpdate(engine, !open || part.isNotEmpty(), Modifier.padding(top = 9.dp))
         val gap = Modifier.padding(top = if (bar != null) 9.dp else 0.dp)
         if (engine.cruisePillWanted) Box(gap.fillMaxWidth(), contentAlignment = Alignment.Center) { CruisePill(engine) }

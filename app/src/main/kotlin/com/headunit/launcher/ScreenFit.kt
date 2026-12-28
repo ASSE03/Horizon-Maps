@@ -33,6 +33,25 @@ internal object ScreenFit {
         return (if (cardsRight) shift.coerceIn(-MAX_SHIFT, -MIN_SHIFT) else shift.coerceIn(MIN_SHIFT, MAX_SHIFT)) * (if (folded) 0.5 else 1.0)
     }
     /**
+     * The same on the car screen, where the side the cards are on is known ([cardsRight]) and not read from where they seem to be: a car that
+     * reports its screen oddly (Uconnect) had the arrow pushed under them.
+     */
+    fun carArrowShift(panels: List<FloatArray>, cardsRight: Boolean): Double {
+        var cover = 0f
+        for (p in panels) if (p[2] - p[0] in 0.02f..0.7f && p[3] - p[1] >= 0.02f) cover = max(cover, (if (cardsRight) 1f - p[0] else p[2]).coerceIn(0f, 1f))
+        return arrowShift(listOf(if (cardsRight) floatArrayOf(1f - cover, 0f, 1f, 1f) else floatArrayOf(0f, 0f, cover, 1f)), cardsRight)
+    }
+    /**
+     * The car screen with no route and only the search bar up: where the app has your arrow with the recent places folded away, a little to
+     * the driver's side of the middle of the whole screen, whether Android Auto's buttons are up or not (it was measured in the part they
+     * leave free, which with left-hand drive put it twice as far out). [free]: that part's left and right edges, as parts of the screen.
+     */
+    fun carFoldedShift(cardsRight: Boolean, free: DoubleArray): Double {
+        val l = free[0]; val w = free[1] - l; val side = if (cardsRight) -FOLDED else FOLDED
+        // (split screen: the middle of the part that is ours)
+        return (if (w < 0.75) 2.0 * side else 2.0 * ((0.5 + side - l) / w - 0.5)).coerceIn(-MAX_SHIFT, MAX_SHIFT)
+    }
+    /**
      * Your arrow's height as the camera's top padding ([pad]; the arrow sits at (1 + pad) / 2 of the height, so 0.6 is 80% of the way
      * down), kept clear of what covers the bottom [cover] of the screen. [low]: the least it may be; under 0 the arrow goes above the
      * middle, for a card that reaches half way up an upright screen.
@@ -42,6 +61,8 @@ internal object ScreenFit {
 
     private const val MIN_SHIFT = 0.10
     private const val MAX_SHIFT = 0.42
+    /** How far from the middle it is in the app on a wide screen with the recent places folded, as a part of the screen. */
+    private const val FOLDED = 0.07
 
     // ---- Android Auto: the size of a unit ----
 
@@ -242,6 +263,35 @@ internal object ScreenFit {
      */
     fun needsRoom(coverShare: Float, portrait: Boolean): Boolean = !portrait && coverShare > TIGHT_AT
     const val TIGHT_AT = 0.34f
+    /** Is there clearly room for full size again? [coverShare] as drawn now, at [scale] of it. */
+    fun roomAgain(coverShare: Float, scale: Float): Boolean = coverShare / scale.coerceAtLeast(0.1f) < TIGHT_AT * 0.85f
+
+    /**
+     * How much smaller to draw the turn card and the trip card when together they are [needPx] tall and the screen has [roomPx] for them,
+     * [now] being what it is already (1 = full size). Only ever gets smaller, down to 60%.
+     */
+    fun squeeze(now: Float, needPx: Float, roomPx: Float): Float =
+        if (roomPx <= 0f || needPx <= roomPx) now else minOf(now, maxOf(0.6f, now * roomPx / needPx - 0.01f))
+
+    /**
+     * The size to give the cards back once there is room for it again (a junction with lanes and a sign is past), or [now] while there
+     * isn't, or the difference would be too small to be worth a change. One crowded moment used to leave them small for the whole drive (#769).
+     */
+    fun unsqueeze(now: Float, needPx: Float, roomPx: Float): Float {
+        if (now >= 1f || needPx <= 0f || roomPx <= 0f) return now
+        val fits = minOf(1f, now * roomPx / needPx - 0.01f)
+        return if (fits >= minOf(1f, now + 0.08f)) fits else now
+    }
+
+    /**
+     * How much smaller to draw what's on the trip card so it fits across, in steps of 5% (so a figure changing by a digit doesn't resize the
+     * card). [share]: the room across over the room needed, as drawn at [now].
+     */
+    fun tripFit(now: Float, share: Float): Float {
+        val want = (now * share).coerceIn(0.6f, 1f)
+        val step = kotlin.math.floor(want * 20f + 0.001f) / 20f
+        return if (want < now - 0.001f || want >= minOf(1f, now + 0.07f)) step else now
+    }
     /** How much smaller the cards are drawn while making room. */
     const val TIGHT_SCALE = 0.9f
 
@@ -257,18 +307,88 @@ internal object ScreenFit {
     }
 
     /** The width of Android Auto's column of buttons on the right, and the height of its row along the top, in its dp (measured: 76 to 84). */
-    private const val AA_BUTTONS = 76f
+    const val AA_BUTTONS = 76f
+
+    /**
+     * Android Auto's free part is out of date (the stable area sticks out of it): is the stable area as big as a whole screen
+     * again, so the last full-size layout can be put back ([fullWidth] x [fullHeight])? Not a part of a split screen (#767).
+     */
+    fun wholeAgain(fullWidth: Int, fullHeight: Int, stableWidth: Int, stableHeight: Int): Boolean =
+        fullWidth > 0 && fullHeight > 0 && stableWidth >= fullWidth * 0.8 && stableHeight >= fullHeight * 0.6
 
     /**
      * How far from the right edge the speed goes on the car screen, in pixels: clear of Android Auto's buttons while they are [up], in the
      * corner once they have hidden. Small car screens often go on reporting the free part with the buttons still in it: [right] and
      * [top] are its edges on a screen [width] wide, [stable] the right edge with the buttons always counted (0: not known), and [aaPx]
-     * Android Auto's dp in pixels (#757).
+     * Android Auto's dp in pixels (#757). In split screen the rest of the screen on the right is another app's, not the buttons': the speed
+     * only moves out as far as the app's part is known to reach ([edge], see [tileEdge]; JMonkeyy64 had it under the music player).
      */
-    fun speedRight(width: Float, right: Float, top: Float, stable: Float, aaPx: Float, up: Boolean): Float {
+    fun speedRight(width: Float, right: Float, top: Float, stable: Float, aaPx: Float, up: Boolean, edge: Float = 0f): Float {
         if (up) return (width - (if (stable > width * 0.3f) minOf(right, stable) else right)).coerceAtLeast(0f)
         val r = (width - right).coerceAtLeast(0f); val b = AA_BUTTONS * aaPx
+        if (edge > 0f && r > b * 1.5f) return (width - maxOf(right, edge)).coerceAtLeast(0f)
         return if (aaPx > 0f && r >= b && top >= b) r - b else r
+    }
+
+    /**
+     * Split screen: where the app's part of the screen ends on the right. Android Auto only says what its buttons leave free ([right]), so it is
+     * the furthest that has reached, [was] so far (0: nothing yet). Falling back by more than a column of buttons ([column]) is another split.
+     */
+    fun tileEdge(was: Float, right: Float, column: Float): Float = if (was > right && was - right <= column * 1.4f) was else right
+
+    /**
+     * How far from the top the cards start on a tall car screen, in pixels, given the top of the free part it reports ([top]). Android Auto keeps
+     * a row free for its buttons and often goes on doing so after they have hidden: then ([up] false) the cards move up into it.
+     */
+    fun cardsTop(top: Float, aaPx: Float, up: Boolean): Float = if (!up && aaPx > 0f && top >= AA_BUTTONS * aaPx) top - AA_BUTTONS * aaPx else top
+
+    /**
+     * The same on a wide car screen, where the cards go level with Android Auto's buttons and so ignore the row kept free for them. More than
+     * that row at the top is something else, the car's own controls over the map (a Mini's round screen, SanStarko #763): the cards go under it.
+     */
+    fun wideTop(top: Float, aaPx: Float, most: Float): Float = if (aaPx > 0f && top > AA_BUTTONS * 1.35f * aaPx) maxOf(top - AA_BUTTONS * aaPx, most) else minOf(top, most)
+
+    /**
+     * Is the car screen a round one? Android Auto doesn't say: a square map is taken for one (car screens are otherwise wide or tall), unless
+     * [mode] (Settings > Android Auto > Round screen) says "on" or "off".
+     */
+    fun round(wPx: Int, hPx: Int, mode: String): Boolean = when (mode) {
+        "on" -> true
+        "off" -> false
+        else -> wPx > 1 && hPx > 1 && wPx.toFloat() / hPx in 0.94f..1.06f
+    }
+
+    /** The part (left, top, right, bottom) of the free area [l], [t], [r], [b] whose corners are still inside a round screen's circle. */
+    fun insideCircle(wPx: Int, hPx: Int, l: Int, t: Int, r: Int, b: Int): IntArray {
+        val rad = min(wPx, hPx) / 2f; val cx = wPx / 2f; val cy = hPx / 2f
+        val out = intArrayOf(maxOf(l, (cx - rad * 0.72f).toInt()), maxOf(t, (cy - rad * 0.65f).toInt()), minOf(r, (cx + rad * 0.72f).toInt()), minOf(b, (cy + rad * 0.65f).toInt()))
+        // (split screen, or an area that leaves next to nothing of it: as it was)
+        return if (out[2] - out[0] < rad * 0.7f || out[3] - out[1] < rad * 0.6f) intArrayOf(l, t, r, b) else out
+    }
+
+    /**
+     * Android Auto's split screen: is the app's part of it ([tileW] of a screen [h] high) clearly taller than wide? Then the cards stack across
+     * it, as on an upright screen: sized for the whole screen beside it, they ran off its edge.
+     */
+    fun uprightTile(tileW: Float, h: Float): Boolean = tileW > 0f && h > tileW * 1.25f
+
+    /**
+     * Where the road name under your arrow starts from the left so the cards ([cards]: left, top, right, bottom as parts of a screen [sw] x [sh])
+     * don't cover it: [x] if it's clear, moved over a little if that's enough, or NaN when there's no room for it. [w] x [h] at [y], in pixels.
+     */
+    fun nameClear(x: Float, y: Float, w: Float, h: Float, cards: Array<FloatArray>, from: Int, sw: Float, sh: Float, gap: Float): Float {
+        var lo = 0f; var hi = sw; val mid = x + w / 2f; var hit = false
+        for (i in from until cards.size) {
+            val c = cards[i]
+            if (c[2] - c[0] < 0.02f || c[3] - c[1] < 0.02f || y >= c[3] * sh || y + h <= c[1] * sh) continue
+            if ((c[0] + c[2]) / 2f * sw < mid) lo = maxOf(lo, c[2] * sw + gap) else hi = minOf(hi, c[0] * sw - gap)
+            hit = true
+        }
+        if (!hit || (x >= lo && x + w <= hi)) return x
+        if (hi - lo < w) return Float.NaN
+        val to = x.coerceIn(lo, hi - w)
+        // (still under your arrow, or it looks like another road's name)
+        return if (kotlin.math.abs(to - x) > w * 0.4f) Float.NaN else to
     }
 
     /** About how wide Android Auto's row of buttons with these [titles] is, in its dp (measured: 457 for Start, Demo, Next route, Cancel). */

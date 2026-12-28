@@ -137,6 +137,9 @@ class MainActivity : ComponentActivity() {
                 }
         }
 
+        // (downloaded areas marked as driving on the wrong side: put right once, out of the way of starting up)
+        lifecycleScope.launch { kotlinx.coroutines.delay(8000L); DriveSide.check(applicationContext) }
+
         // a route (or the background speed alert) left running while you've parked and gone off to something else: after 30 minutes
         // without moving more than 200 m, with the app out of sight, the service and GPS rest (they start again when you open the app)
         lifecycleScope.launch {
@@ -331,6 +334,18 @@ class MainActivity : ComponentActivity() {
         }
         // the Close button on the notification (desko1973, #439): as Close Horizon Nav in the app's menu
         if (i?.action == NavService.ACTION_CLOSE) { closeApp(); return }
+        // the reminder of a scheduled trip, tapped: its route
+        if (i?.action == PlannedReminder.ACTION_OPEN) {
+            engine.plannedOpening = true
+            lifecycleScope.launch {
+                var n = 0
+                while (engine.fix == null && n < 20) { kotlinx.coroutines.delay(500); n++ }
+                val p = engine.plannedTrips.firstOrNull { it.id == i.getLongExtra(PlannedReminder.EXTRA_ID, 0L) }
+                if (p != null && (engine.route == null || engine.previewing)) engine.startPlanned(p)
+                engine.plannedOpening = false
+            }
+            return
+        }
         val text = ExternalLinks.textOf(i) ?: return
         // a destination from a voice assistant (Gemini, Google Assistant): its route choice waits for a tap
         val fromAssistant = i?.action == "android.intent.action.NAVIGATE" || i?.dataString?.startsWith("google.navigation:") == true

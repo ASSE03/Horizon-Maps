@@ -15,6 +15,13 @@ private val githubHidden = setOf("Bloquer la saisie en conduite")
 /** Not in the Google Play edition (no updater, no PayPal, no Android Auto workarounds). */
 private val playHidden = setOf("Find contacts in search", "Traffic from", "Not showing in Android Auto?", "Donate", "Check for updates", "Look for updates by itself")
 
+/** Other words people look for a setting by: its American wording, whatever English is in use, and a few more. */
+internal fun settingWords(title: String): String = com.headunit.launcher.L.american(title) + " " + when (title) {
+    "Avoid motorways", "Short trips: under" -> "highway highways freeway freeways expressway interstate"
+    "Avoid toll roads" -> "turnpike"
+    else -> ""
+}
+
 private val allSettingsIndex = listOf(
     // fork FR : les réglages propres à la version française
     SettingRef("Source de la carte", "OpenStreetMap 3D ou Mapbox", "Source de la carte", 0),
@@ -44,6 +51,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Dim the screen in tunnels", "While your route goes through a tunnel, day or night, so the screen doesn't dazzle", "Brightness", 13),
     SettingRef("Dim the screen at night", "", "Brightness", 13),
     SettingRef("Full screen", "Hide the status and navigation bars", "Screen", 13),
+    SettingRef("Keep clear of the camera when sideways", "Turn off to let the buttons and cards use the edge where the camera is. It may cover part of one", "Screen", 13),
     SettingRef("Keep the screen on", "", "Screen", 13),
     SettingRef("Keep the screen on without a route", "On a phone the screen stays on only while you navigate.", "Screen", 13),
     SettingRef("Day and night", "", "Day and night", 0),
@@ -211,6 +219,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Search bar at the bottom", "Just above the home sheet, within reach, with the results above it", "On an upright screen", 9),
     SettingRef("Map buttons within reach", "On an upright screen: at the bottom right, above the speed", "On an upright screen", 9),
     SettingRef("Where the road name goes", "Under the arrow, at the bottom or off", "While driving", 9),
+    SettingRef("Road name colour", "", "While driving", 9),
     SettingRef("Road name when driving without a route", "", "While driving", 9),
     SettingRef("Town or district after the road name", "Shows where the street is, for streets that run through more than one town", "While driving", 9),
     SettingRef("Heading next to the road name", "\"Heading E\" after the road. Off shows just the road", "While driving", 9),
@@ -220,6 +229,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Song and artwork", "Shows what's playing. Needs notification access, the same as home screen apps use for their media controls", "While driving", 9),
     SettingRef("Map buttons", "Which buttons show on the map: compass, report, sound, other routes, clean view, overview", "Map buttons", 9),
     SettingRef("Speed cameras", "", "Cameras", 7),
+    SettingRef("Camera warning distance", "How far before a speed camera you're warned. A bit sooner at high speed", "Cameras", 7),
     SettingRef("Camera pop-up", "The banner on screen as you come up to one. The camera badge on the map shows either way", "Cameras", 7),
     SettingRef("Warn me about these", "Your own speed cameras and speed-check zones, kept on this unit", "My cameras and zones", 7),
     SettingRef("Off where they're banned", "France, Germany and Switzerland don't allow camera warnings, so they switch off there by themselves", "Cameras", 7),
@@ -228,6 +238,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Welcome to a new state or country", "A message when you cross a border into another state, region, province or country", "Hazards", 7),
     SettingRef("Other warnings as pop-ups", "Schools, average speed checks, weather and the rest. Off, only speed cameras, speed bumps, stop signs, sharp bends and traffic jams pop up", "Hazards", 7),
     SettingRef("Roadworks and incidents", "", "Hazards", 7),
+    SettingRef("How early to warn", "Roadworks, traffic and accidents. You're warned again just before each one, and closed roads always warn early", "Hazards", 7),
     SettingRef("Roadworks warnings", "The warning line and voice for roadworks", "Hazards", 7),
     SettingRef("Police warnings", "The warning line and voice for police directing traffic", "Hazards", 7),
     SettingRef("Wrong-way warning", "If you turn the wrong way into a one-way street", "Hazards", 7),
@@ -241,6 +252,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Reports still active", "How many reports are still showing", "Your reports", 7),
     SettingRef("Show reports from other drivers", "Police, crashes, hazards and more, reported by other Horizon drivers near you and along your route", "Reports from other drivers", 7),
     SettingRef("Share my reports", "Your reports also show on other drivers' maps. Sends the type, place and direction only", "Reports from other drivers", 7),
+    SettingRef("Share with Pusula Maps too", "Drivers using Pusula Maps, another navigation app, see your reports as well", "Reports from other drivers", 7),
     SettingRef("Police reports", "Off: other drivers' police reports aren't shown or spoken", "Reports from other drivers", 7),
     SettingRef("Mobile speed camera reports", "Off: other drivers' mobile camera reports aren't shown or spoken", "Reports from other drivers", 7),
     SettingRef("New random ID", "The server can't link your next reports to earlier ones", "Reports from other drivers", 7),
@@ -260,6 +272,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Vehicle", "Car or lorry: routes for a lorry's height, width, length and weight", "Vehicle", 5),
     SettingRef("Hazardous goods", "Lorry routes that avoid roads closed to hazardous loads", "Vehicle", 5),
     SettingRef("Top speed for arrival times", "Routes are timed no faster than this: for vans, lorries or towing. Off uses normal road speeds", "Vehicle", 5),
+    SettingRef("Learn my usual pace", "Arrival times adjust to how fast you usually drive. Kept on this device; turning it off forgets it", "Vehicle", 5),
     SettingRef("Height", "Including the load. Low bridges are checked against this", "Vehicle", 5),
     SettingRef("Width", "Without mirrors", "Vehicle", 5),
     SettingRef("Length", "Tractor and trailer", "Vehicle", 5),
@@ -315,6 +328,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Trip log", "Every drive, recorded when you park", "Trip log", 10),
     SettingRef("Your fuel", "", "Fuel prices", 11),
     SettingRef("Suggest a fuel stop on long trips", "Over about 95 miles, the best-value station along the way", "Fuel prices", 11),
+    SettingRef("Suggest a fuel stop", "The best-value station along the way, on every route", "Fuel prices", 11),
     SettingRef("Client ID", "", "Fuel prices", 11),
     SettingRef("Client secret", "", "Fuel prices", 11),
     SettingRef("Prices", "", "Fuel prices", 11),
@@ -342,12 +356,14 @@ private val allSettingsIndex = listOf(
     SettingRef("Offline mode", "", "Without signal", 12),
     SettingRef("Towns and villages", "", "Place names", 12),
     SettingRef("Cool running", "For phones that get hot on Android Auto: 30 frames a second, a flatter map", "Setting it up", 14),
+    SettingRef("Round screen", "Circular car display (Mini): keeps the cards inside the circle, off the edge", "Setting it up", 14),
     SettingRef("Hide them after", "The search bar and places on the car screen fold away", "Setting it up", 14),
     SettingRef("Installed by", "", "Setting it up", 14),
     SettingRef("Android Auto settings", "", "Setting it up", 14),
     SettingRef("Android Auto app info", "", "Setting it up", 14),
     SettingRef("Not showing in Android Auto?", "", "Setting it up", 14),
     SettingRef("Search bar and places on the map", "Off for a car with a rotary knob: the full map, with Search, Home and Work under Places (★)", "Setting it up", 14),
+    SettingRef("Keep the Report button showing", "On Android Auto, Report stays up when the other buttons fade. Needs a recent version of Android Auto", "Setting it up", 14),
     SettingRef("Sound button on the map", "Sound on / Alerts only / Muted, when not navigating.", "Setting it up", 14),
     SettingRef("Use the car's GPS", "Off uses only the phone's GPS for your position and direction. Try off if the arrow turns sideways or lags behind", "Location", 14),
     SettingRef("Phone battery on the car screen", "The phone's battery level beside the speedometer on Android Auto", "Phone battery", 14),
@@ -355,6 +371,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Use car data", "Switch off the car's speed, battery level and position over Android Auto", "Car data", 14),
     SettingRef("Speed, battery and position", "The car's own speed, battery level and position over Android Auto", "Car data", 14),
     SettingRef("Trip card", "Where it sits on the car screen", "Card positions on the car screen", 14),
+    SettingRef("Turn card", "Top left, top right or by steering wheel", "Card positions on the car screen", 14),
     SettingRef("Trip card in split screen", "", "Card positions on the car screen", 14),
     SettingRef("Speedometer", "Where it sits on the car screen", "Card positions on the car screen", 14),
     SettingRef("Speedometer style on the car screen", "", "Card positions on the car screen", 14),
@@ -364,6 +381,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Full turn card when the turn is far off", "Off: one slim line while the turn is still far off, so more map shows", "Sizes on the car screen", 14),
     SettingRef("Car screen size", "Compact, Standard, Large or Extra large: quick choices for the overall size", "Sizes on the car screen", 14),
     SettingRef("Card size", "", "Sizes on the car screen", 14),
+    SettingRef("Trip card size", "", "Sizes on the car screen", 14),
     SettingRef("Turn arrow size", "The arrow on the turn card", "Sizes on the car screen", 14),
     SettingRef("Turn card width", "How far the turn card reaches across the map", "Sizes on the car screen", 14),
     SettingRef("Turn card height", "The room above and below the writing", "Sizes on the car screen", 14),
@@ -371,6 +389,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Text size", "", "Sizes on the car screen", 14),
     SettingRef("Navigation arrow size", "", "Sizes on the car screen", 14),
     SettingRef("Road name size", "", "Sizes on the car screen", 14),
+    SettingRef("Road name colour", "", "Sizes on the car screen", 14),
     SettingRef("Bar height", "The search bar at the top, slimmer to leave more map", "Sizes on the car screen", 14),
     SettingRef("Map sharpness", "", "Smoothness", 15),
     SettingRef("Frame rate", "", "Smoothness", 15),

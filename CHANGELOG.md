@@ -4,6 +4,81 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+### Improved
+- Route line: smoother close in on TomTom routes, without small zigzags on straight streets (thanks to CroniX-Business, #782)
+- Android Auto: the Report button is the same yellow triangle whichever side the cards are on (thanks to joebGer19, #784)
+- Your car on the map: zoomed in close, it now grows with the road instead of looking tiny in its lane (thanks to CroniX-Business, #779)
+
+### Fixed
+- Long drives: turns, voice and the distance left no longer fall behind the map, by up to 300 m after 100 km on TomTom routes (thanks to joebGer19, #786)
+- Android Auto: the map no longer stays in day colours after dark when Android Auto itself has gone dark (thanks to joebGer19, #785)
+- 3D buildings: lorries and overhead signs no longer stand on motorways and main roads as if they were houses (thanks to CroniX-Business, #781)
+- 3D car and arrow: they keep their size when you move a tilted map by hand, instead of shrinking towards the top (thanks to CroniX-Business, #780)
+
+## 1.0.1512 — 28 Dec 2026
+
+### Fixed
+- Android Auto split screen: the speedometer no longer slides under the app beside the map once the buttons fade, and it stays put when a new speed limit is coming up (thanks to JMonkeyy64)
+- Electric cars: battery at arrival only shows once your car shares its battery level or you've set it on the route screen. Before that it was a guess that started from 80% (thanks to JMonkeyy64)
+
+## 1.0.1510 — 28 Dec 2026
+
+### New
+- Android Auto: the Report button now stays on screen when the other buttons fade, on recent versions of Android Auto. Switch it off in Settings › Android Auto (thanks to joebGer19, #768)
+- Use the whole screen sideways: turn off Settings › Screen & theme › Keep clear of the camera when sideways and the buttons and cards go right to the edge (thanks to shoman94, #766)
+- STOP signs, Give Way signs and speed bumps: the next one on your route shows how far away it is, right beside the sign on the map, instead of a pop-up. Bumps in a row get one alert, saying how long they go on for (thanks to JMonkeyy64)
+- Camera warning distance: choose to be warned 500 m or 1 km before speed cameras, in Settings › Alerts (thanks to rookie2009)
+- Road name colour: the road under your arrow can now be white with black writing instead of blue, on the phone, head units and Android Auto. In Settings › Layout & buttons and Settings › Android Auto (thanks to AdventurousLack7619)
+- Fuel stop on every route: set Settings › Fuel & charging › Suggest a fuel stop to Always and the route screen shows the best-value station on the way, with one tap to add it. It's also on Android Auto now, and works without an API key (thanks to Last_Lion_437)
+
+### Improved
+- Android Auto in left-hand drive cars: the turn and trip cards are back on the left unless you choose otherwise, in Settings › Android Auto › Turn card (thanks to joebGer19, #769)
+- Route choice: says "Avoiding motorways" when that setting is on, with a button to use them again, on the phone, head units and Android Auto. The first-time setup now says "Roads to avoid"
+- Roadworks, traffic and accidents: you're warned about 2 km (1 mile) before and again just before, instead of once up to 8 km ahead, and told how long the stretch is. Once you're in it the card shows how much is left. Choose how early in Settings › Alerts › How early to warn (thanks to SelfmadestromDE, #771)
+- Settings: every size slider now has 100% in the middle, the usual size always reads 100% (Button size said 140% on head units), and the example turn can be folded away sideways too
+- Settings › Layout & buttons: position choices that only work sideways are no longer offered on an upright screen
+- Other drivers' reports: tap one on the map and it now says "From Horizon", so it's clear which app it came from
+
+### Fixed
+- Route line: close in, it's no longer wider than the street it runs along. On Android Auto it was also drawn about one and a half times too thick
+- Lanes: on roads with several lanes, the lanes shown for a turn no longer change or disappear part of the way to it (thanks to Last_Lion_437)
+- Android Auto split screen: on a narrow part of the screen the cards fit inside it with an even gap, the demo drive's buttons no longer cover the turn card, and the road name moves clear of the cards or steps aside (thanks to JMonkeyy64)
+- Demo drive: at 2× and 4× the speedometer shows a normal driving speed instead of up to 389 km/h, and the speed warnings follow it (thanks to JMonkeyy64)
+- Give Way signs on the map now point down, like the real sign
+- Speed cameras: the warning could come as late as 200 m before the camera when the connection was slow or missing. It now comes at about 500 m, or sooner at speed (thanks to rookie2009)
+- Parking and other places nearby: "Paid", "Free", "Car park" and similar words are now in your language (thanks to JMonkeyy64)
+- First-time setup: "Unpaved roads" now shows as ticked when they're being avoided, which they are unless you change it
+- Roadworks and traffic: the distance is now to where they start, not to the middle or the end of a long stretch, and pieces of one jam are announced once (thanks to SelfmadestromDE, #771)
+- Android Auto: the turn and trip cards no longer stay small for the rest of the drive after one busy junction, they go back to full size a few seconds later. The side they're on is now easier to find: Settings › Android Auto › Turn card (thanks to joebGer19, #769)
+- Settings examples: Day / Night now changes the cards too, the Turn & trip cards and Speed & limits examples are no longer squashed, and the Android Auto one looks like your car screen
+- Android Auto: after a split screen or the app list, the speed and your arrow no longer stay further in than before (thanks to shoman94, #767)
+
+## 1.0.1497 — 28 Dec 2026
+
+### New
+- Change the destination while choosing a route: tap it, under the start, to pick another address or saved place. Your start, stops and leaving time stay as they are
+- American English: pick English (US) in Settings › General › Language for traffic circle, highway, railroad crossing, gas and more, on screen and in the voice. Phones set to US English in the US get it by themselves
+
+### Improved
+- Settings search: finds settings by their American names too, so "highway" or "freeway" finds Avoid motorways, and you can say "avoid highways"
+
+### Fixed
+- Scheduling a route: the panel no longer jumps while you spin the time. The arrival time updates once the wheels stop
+
+## 1.0.1494 — 28 Dec 2026
+
+### New
+- Schedule routes: when you plan a route from another address, the button now lets you pick a day and time, and you're reminded when it's time to leave, even with the app closed. Schedule as many as you like, or save one without a time. A Demo route button plays it through first
+
+### Improved
+- Arrive by: pick the day and time by swiping instead of tapping plus and minus, and plan more than one trip at once
+
+### Fixed
+- The question about sharing your reports on Android Auto: on a small screen the trip card no longer covers part of it
+- Bits of blue on the route line: the start of the part you've already driven is now fully grey, and the white turn arrows no longer show a sliver of blue on the inside of a bend
+
+## 1.0.1491 — 28 Dec 2026
+
 ### New
 - Search for a kind of place: type or say "gym", "pharmacy", "grocery", "cash machine near me" or "Walmart near me" and press Search to see the nearest ones as numbered pins on the map, with the list beside them. Tap a pin to pick it, and again to go. Works in every language the app has, along your route, and on Android Auto (thanks to plankmax0, #748)
 - Town under the road name is back: it shows which town or district you're driving through, on a second line under the road name. It needs no key now. Switch on "Town or district after the road name" in Settings › Layout & buttons
@@ -12,15 +87,36 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 - Choose from contacts (Google Play version): pick someone's address when you add a place
 - Welcome to a new state or country: a message when you cross into another state, region, province or country, almost anywhere in the world, with the usual speed limits and emergency number for a new country. Said out loud while navigating. Switch it off in Settings › Alerts
 - Route line at night: if the route is too bright on the dark map, make it Softer or Dark in Settings › Arrow & route line. It works with every colour, on the phone, head unit and Android Auto (thanks to Wrong_Distance_2840)
+- Arrival times that learn how you drive: after about half an hour of clear roads, arrival times adjust to how fast you usually go, with or without an API key. It stays on your device, and there's a switch under Settings › Routes & vehicle › Learn my usual pace (thanks to Cirrus-Nova)
+- More in the first setup: your language, miles or kilometres, the vehicle and fuel, roads to avoid, day or night, the voice, warnings and sharing road reports can all be set the first time you open the app. You can go through it again from Settings
+- Places card on Android Auto (GitHub version): fuel, chargers, food, coffee and parking open in a card at the bottom left, with the distance, the time each adds and the price or free chargers. Tap one to add it as a stop; your next turn and the map stay in view (thanks to Murky-Obligation-379)
+- Start from another address: when choosing a route, tap Your location at the top to type any address or pick a saved or recent place to start from. The drive never starts by itself then, and the cross goes back to where you are (thanks to desko1973, #637)
+- Save a trip for Android Auto: plan it on your phone, tap Save for Android Auto, and the car screen offers it with a Start button the next time it connects. Your phone doesn't navigate meanwhile, and a trip you don't use clears itself after 12 hours (thanks to 40percentgit, #607)
 
 ### Improved
 - 3D trees reach as far as the buildings: trees now go out to the distance instead of bunching round your arrow, with simpler ones far off that turn into detailed ones as you get closer, and they grow in smoothly instead of popping up. The seasonal lights and decorations now reach as far as the trees do, instead of appearing as you get closer
 - Tidier trees in tree-filled towns and parks: where thousands of trees are on the map a few metres apart, as in some cities, they are now spaced out like the rest so they no longer crowd the map, and none grows out of a building
 - Clearer pins for nearby places: the pins for fuel, food and other places have their number inside, and the one you pick turns green and grows
 - Simpler settings: each page now opens with just the settings most people change, plus any you've changed yourself. Tap More settings at the bottom for the rest, or turn on Show all settings in Settings › General to see everything at once. The settings search still finds them all (thanks to Wrong_Distance_2840)
+- Bigger miles on the trip card: the distance left is now closer in size and weight to the arrival time (thanks to Cirrus-Nova)
+- Clearer motorway exits: the turn card now says it's an exit, with its number if it has one, and shows the places on its sign, instead of the name of a road or roundabout further on (thanks to desko1973, #760)
+- Translations: thousands of missing phrases filled in. Tamil, Telugu, Korean, Catalan and Albanian no longer show much of the app in English, and the last gaps in every other language are gone
+- See your route past 3D buildings: a building or landmark standing in front of the route ahead turns see-through, so you can see the route, its road and what's around it. It turns solid again once it's out of the way
+- New Android Auto layout for tall screens: bigger cards in one neat column on the left, the speed in the bottom right corner, and the turn card right at the top once Android Auto's own buttons have hidden (thanks to Murky-Obligation-379)
+- Android Auto on Google Play, search bar and side menus: with no route there's a Where to? bar on the map, with small buttons for sound, reports, places and settings. Settings, reports and places open in a panel beside the map instead of covering it (on a recent Android Auto; older ones still use the whole screen). Search bar and places on the map, in Settings › Android Auto, turns the bar off
+- Android Auto microphone: the search screen has one that listens straight away, and so does the search bar in the Google Play version. Allow the microphone once on your phone, in Settings › Android Auto (thanks to domekrap, #699)
+- Android Auto for left-hand drive: the cards are now on the right and the speed on the left, next to you, with your arrow a little towards the driver as it is in the app. It follows Driving side in Settings, and Settings › Android Auto › Card positions on the car screen can put the cards on either side
+- Motorway exits with names: where junctions have a name and no number, as in Poland, the turn card now shows the name beside Exit (thanks to desko1973, #720)
+- More room on Android Auto in left-hand drive: on a touchscreen, the route overview, other routes and report buttons are now in a slim strip on the left instead of along the top, so the turn card has the top of the screen and the arrival time stays up during a warning on small screens
+- Android Auto with no route: with just the search bar up, your arrow now sits a little to the driver's side of the middle, the same place as in the app with the recent places folded. It was pushed too far across
 
 ### Fixed
 - Speed camera warnings that never came: cameras mapped as facing you were taken for ones checking the other direction and left out, which silenced most of those mapped with a direction in Germany, Czechia, Turkey, Russia and Brazil, and some in other countries. Which carriageway a camera stands by is now checked too, so ones on the other side of a motorway or dual carriageway stay quiet. In Germany, France and Switzerland warnings are still off until you switch off "Off where they're banned" in Settings › Alerts
+- Wrong roundabout exits and wrong side of the road on offline routes: in the USA, Germany, France, Spain, the Netherlands, Poland, Brazil and many more, routes from downloaded maps counted roundabout exits from the wrong side ("second exit" nearly every time) and could end across the road from where you're going. Maps you've already downloaded are put right by themselves, with nothing to download again (thanks to gigapus, #761, #762)
+- Street names no longer sit on your route: names of crossing roads, and of your own road spelt another way, could still be written over the line
+- Labels on other routes in Android Auto stay off your arrow and the turn card, and are smaller on a tall screen (thanks to Murky-Obligation-379)
+- Round car screens on Android Auto (Mini): the turn card, the trip card, the speed and your arrow stay inside the circle, instead of sliding under the car's own controls in the corner. Settings › Android Auto › Round screen turns it on or off by hand (thanks to SanStarko, #763)
+- Android Auto card sizes: with a bigger Card size the arrival time was cut off, and on short screens the trip card covered the turn card. Both now always fit, and Settings › Android Auto › Trip card size sets the arrival time's card on its own (thanks to lucslav, #662)
 
 ## 1.0.1475 — 27 Dec 2026
 

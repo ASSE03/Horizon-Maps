@@ -1,5 +1,6 @@
 package com.headunit.launcher.ui
 
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -652,6 +653,21 @@ fun StopsPanel(engine: NavEngine, modifier: Modifier, onClose: () -> Unit) {
     }
 }
 
+/** Route options row: the route keeps off motorways because of a setting, which is easily forgotten (or ticked by mistake in the setup). */
+@Composable
+fun AvoidingRow(engine: NavEngine) {
+    if (!engine.avoidingMotorways) return
+    val c = LocalVw.current
+    Row(
+        Modifier.floating(50.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(androidx.compose.material.icons.Icons.Rounded.Block, null, tint = Warn, modifier = Modifier.size(20.dp))
+        Text(L.t("Avoiding motorways"), color = c.text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Pill(L.t("Use motorways"), false, { engine.useMotorways() })
+    }
+}
+
 /** Route options row: the clean air / low emission zones this route goes into. */
 @Composable
 fun ZonesRow(engine: NavEngine) {
@@ -690,77 +706,23 @@ fun NightSky(modifier: Modifier = Modifier) {
     }
 }
 
-// ------------------------------------------------------------------ arrive by
-
-/** Pick the time to arrive by; the app works out when to leave and reminds you. */
-@Composable
-fun ArriveByDialog(engine: NavEngine, onClose: () -> Unit) {
-    val c = LocalVw.current
-    val cal = remember {
-        java.util.Calendar.getInstance().apply {
-            add(java.util.Calendar.MINUTE, 60 + (engine.route?.time ?: 0.0).toInt() / 60)
-            set(java.util.Calendar.MINUTE, (get(java.util.Calendar.MINUTE) / 15) * 15)
-            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-        }
-    }
-    var ms by remember { mutableStateOf(cal.timeInMillis) }
-    val f = com.headunit.launcher.Clock.format("EEE ")
-    Dialog(onDismissRequest = onClose) {
-        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(Look.PanelShape).background(c.panel).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            LookDialogTitle(L.t("Arrive by"), Icons.Rounded.Schedule, sub = engine.dest?.name)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Pill("−15", false, { ms -= 15 * 60_000L })
-                Text(f.format(java.util.Date(ms)), color = c.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Pill("+15", false, { ms += 15 * 60_000L })
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("+1 h", false, { ms += 3_600_000L })
-                Pill("−1 h", false, { ms -= 3_600_000L })
-                Pill("Demain 9:00", false, {
-                    ms = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 1); set(java.util.Calendar.HOUR_OF_DAY, 9); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }.timeInMillis
-                })
-            }
-            Text(L.t("Horizon Nav works out when to leave with the traffic expected then, checks again half an hour before, and reminds you 10 minutes before and when it's time to go (while the app is open)."), color = c.sub, fontSize = 13.sp)
-            LookDialogButtons(L.t("Plan it"), { if (ms > System.currentTimeMillis()) { engine.planArriveBy(ms); onClose() } },
-                others = listOf(L.t("Cancel") to onClose))
-        }
-    }
-}
-
-/** On the map while idle: the planned trip with its leave time, to start it or cancel it. */
-@Composable
-fun PlannedCard(engine: NavEngine) {
-    val p = engine.planned ?: return
-    val c = LocalVw.current
-    val f = com.headunit.launcher.Clock.format()
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(p) { while (true) { now = System.currentTimeMillis(); delay(30_000) } }
-    val mins = ((p.leaveBy - now) / 60_000L).toInt()
-    val shape = Look.CardShape
-    Row(
-        Modifier.fillMaxWidth().panel(8.dp, shape, if (mins <= 10) c.accent else c.surface).clickable { engine.startPlanned() }.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val fg = if (mins <= 10) Color.White else c.text
-        Column(Modifier.weight(1f)) {
-            Text(if (mins <= 0) L.t("Time to leave for {0}", p.dest.name) else L.t("Leave by {0} for {1}", f.format(java.util.Date(p.leaveBy)), p.dest.name), color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(L.t("Arrive by {0}", f.format(java.util.Date(p.arriveBy))) + (if (mins in 1..120) L.t(" · in {0} min", mins) else ""), color = if (mins <= 10) Color.White.copy(alpha = 0.85f) else c.sub, fontSize = 13.sp)
-        }
-        Text("Partir", color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp))
-        Icon(Icons.Rounded.Close, "Annuler", tint = fg, modifier = Modifier.size(24.dp).clickable { engine.cancelPlanned() })
-    }
-}
-
-/** Route options row: a good place to fill up on a long trip. */
+/** Route options row: a good place to fill up on the way. */
 @Composable
 fun FuelSuggestionRow(engine: NavEngine) {
+    if (engine.fuelSuggestion == null) return
+    Box(Modifier.fillMaxWidth().floating(24.dp)) { FuelStopNote(engine, 14, Modifier) { t -> clickable(onClick = t) } }
+}
+
+/** The suggested fuel or charging stop: what it is, how far on, its price and how long it adds, with a button to add it (the app and Android Auto). */
+@Composable
+internal fun FuelStopNote(engine: NavEngine, size: Int, modifier: Modifier, tap: @Composable Modifier.(() -> Unit) -> Modifier) {
     val n = engine.fuelSuggestion ?: return
     val c = LocalVw.current
     // fork FR : un long trajet en électrique : tous les arrêts recharge nécessaires, ajoutés d'un coup
     val plan = engine.chargePlan
     if (plan.size > 1) {
         Column(
-            Modifier.floating(26.dp).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 8.dp).widthIn(max = 640.dp),
+            modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 8.dp).widthIn(max = 640.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text("${plan.size} arrêts recharge", color = Good, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -776,119 +738,19 @@ fun FuelSuggestionRow(engine: NavEngine) {
         }
         return
     }
-    // fork FR : le texte sur toute la largeur, le bouton en dessous (côte à côte, le texte était coupé en portrait)
-    Column(
-        Modifier.floating(26.dp).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 8.dp).widthIn(max = 640.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(if (engine.prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV") "Arrêt recharge" else "Arrêt carburant", color = Good, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Text(
-            n.place.name + " · dans " + Geo.fmtDist(n.dist, engine.imperial) + (if (n.price != null) " · " + com.headunit.launcher.fmtFuelPrice(n.price, n.unit) else "") + (if (n.detourMin >= 0) " · +${n.detourMin} min" else "") + (if (n.extra.startsWith("arrivée")) " · " + n.extra else ""),
-            color = c.text, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).widthIn(max = 420.dp),
-        )
-        Row(Modifier.align(Alignment.End)) {
-            Pill("Ajouter une étape", false, { engine.addChargeStop(n); engine.fuelSuggestion = null })
+    val ev = engine.prefs.s(PreferenceKeys.FUEL_TYPE, "E10") == "EV"
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(Good.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(if (ev) androidx.compose.material.icons.Icons.Rounded.EvStation else androidx.compose.material.icons.Icons.Rounded.LocalGasStation, null, tint = Good, modifier = Modifier.size(20.dp))
         }
-    }
-}
-
-// ------------------------------------------------------------------ UK road signs
-
-private val ukRefRx = Regex("\\b([MAB][0-9]{1,4})(\\s?\\(M\\))?\\b")
-
-/**
- * The direction sign for the junction, drawn the way UK gantries look: blue with white text for motorways,
- * green with yellow road numbers for primary roads, white with black text for local roads. The junction number
- * sits in its own black box, and road numbers of a different class get their own coloured panel.
- */
-@Composable
-fun UkSign(sign: String, junction: String, street: String, modifier: Modifier = Modifier) {
-    val text = sign.ifBlank { street }
-    val refs = ukRefRx.findAll(text).map { it.groupValues[1] + (if (it.groupValues[2].isNotBlank()) " (M)" else "") }.distinct().toList()
-    // (Mapbox writes "M27: Salisbury, Ringwood": the colon after the road number is split off too, so it never shows as ": Salisbury")
-    val dests = text.split(',', '/', ';', '|', ':').map { ukRefRx.replace(it, "").replace(Regex("[()]"), "").trim().trim(':', '-', '–', ' ') }.filter { it.length >= 3 && it.any { ch -> ch.isLetter() } }.distinct().take(3)
-    val motorway = refs.any { it.startsWith("M") || it.endsWith("(M)") } || (junction.isNotBlank() && refs.none { it.startsWith("A") || it.startsWith("B") })
-    val primary = !motorway && refs.any { it.startsWith("A") }
-    val bg = when { motorway -> Color(0xFF0065B3); primary -> Color(0xFF00703C); else -> Color.White }
-    val fg = if (motorway || primary) Color.White else Color(0xFF111111)
-    val shape = RoundedCornerShape(8.dp)
-    Row(
-        modifier.clip(shape).background(bg).border(2.dp, if (motorway || primary) Color.White else Color(0xFF111111), shape).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (junction.isNotBlank()) Text(junction, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color.Black).padding(horizontal = 8.dp, vertical = 2.dp))
-        Column(Modifier.weight(1f, fill = false)) {
-            if (dests.isNotEmpty()) dests.forEach { Text(it, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            else if (refs.isEmpty()) Text(text, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(n.place.name, color = c.text, fontSize = (size + 1).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(Geo.fmtDist(n.dist, engine.imperial), n.price?.let { com.headunit.launcher.fmtFuelPrice(it, n.unit) },
+                if (n.detourMin >= 0) L.t(" · +{0} min", n.detourMin).trimStart(' ', '·') else null, n.extra.takeIf { it.startsWith("arriv") }).joinToString(" · "),
+                color = c.sub, fontSize = size.sp, maxLines = if (n.extra.startsWith("arriv")) 2 else 1, overflow = TextOverflow.Ellipsis)
         }
-        refs.take(2).forEach { r ->
-            val isM = r.startsWith("M") || r.endsWith("(M)")
-            val isA = r.startsWith("A") && !isM
-            when {
-                // a road of the sign's own class: plain (yellow numbers on green signs)
-                isM && motorway -> Text(r, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                isA && primary -> Text(r, color = Color(0xFFFFD200), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                // a different class gets its own panel
-                isM -> Text(r, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF0065B3)).padding(horizontal = 6.dp, vertical = 1.dp))
-                isA -> Text(r, color = Color(0xFFFFD200), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF00703C)).padding(horizontal = 6.dp, vertical = 1.dp))
-                else -> Text("($r)", color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ panneaux français (fork FR)
-
-private val frRefRx = Regex("\\b([ANDEM]) ?([0-9]{1,4})\\b")
-
-/** Cartouche d'un numéro de route à la française : rouge pour A et N, jaune pour D, vert pour E. */
-@Composable
-private fun FrCartouche(r: String) {
-    val (bg, fg) = when (r.first()) {
-        'A', 'N' -> Color(0xFFD7263D) to Color.White
-        'D' -> Color(0xFFF7C600) to Color(0xFF111111)
-        'E' -> Color(0xFF00843D) to Color.White
-        else -> Color.White to Color(0xFF111111)
-    }
-    Text(r, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(bg).border(1.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
-}
-
-/**
- * Le panneau de direction comme sur les routes françaises : bleu pour les autoroutes, vert pour les grands itinéraires (routes
- * nationales, européennes), blanc pour les autres routes. Le numéro de sortie est dans un cartouche blanc « Sortie », et chaque
- * numéro de route dans sa cartouche (rouge A/N, jaune D, vert E).
- */
-@Composable
-fun FrSign(sign: String, junction: String, street: String, modifier: Modifier = Modifier) {
-    val text = sign.ifBlank { street }
-    val refs = frRefRx.findAll(text).map { it.groupValues[1] + it.groupValues[2] }.filter { !it.startsWith("M") }.distinct().toList()
-    val dests = text.split(',', '/', ';', '|', ':').map { frRefRx.replace(it, "").replace(Regex("[()]"), "").trim().trim(':', '-', '–', ' ') }
-        .filter { it.length >= 3 && it.any { ch -> ch.isLetter() } }.distinct().take(3)
-    val motorway = refs.any { it.startsWith("A") } || (junction.isNotBlank() && refs.none { it.startsWith("N") || it.startsWith("D") })
-    val green = !motorway && refs.any { it.startsWith("N") || it.startsWith("E") }
-    val bg = when { motorway -> Color(0xFF1F4FA3); green -> Color(0xFF0E7A45); else -> Color.White }
-    val fg = if (motorway || green) Color.White else Color(0xFF111111)
-    val shape = RoundedCornerShape(6.dp)
-    Row(
-        modifier.clip(shape).background(bg).border(2.dp, if (motorway || green) Color.White else Color(0xFF111111), shape).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (junction.isNotBlank()) Column(
-            Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).padding(horizontal = 7.dp, vertical = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("SORTIE", color = Color(0xFF1F4FA3), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, letterSpacing = 0.5.sp)
-            Text(junction, color = Color(0xFF1F4FA3), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
-        Column(Modifier.weight(1f, fill = false)) {
-            if (dests.isNotEmpty()) dests.forEach { Text(it, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            else if (refs.isEmpty()) Text(text, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        refs.take(2).forEach { FrCartouche(it) }
+        Box(Modifier.clip(RoundedCornerShape(18.dp)).background(c.accent.copy(alpha = 0.14f)).tap { if (ev) { engine.addChargeStop(n); engine.fuelSuggestion = null } else engine.takeFuelStop() }
+            .padding(horizontal = 14.dp, vertical = 9.dp)) { Text(L.t("Add"), color = c.accent, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
     }
 }
 

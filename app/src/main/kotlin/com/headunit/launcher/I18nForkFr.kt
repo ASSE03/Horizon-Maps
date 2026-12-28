@@ -43,5 +43,6 @@ internal object I18nForkFr {
         "Free space: {0}" to "Espace libre : {0}",
         "HORIZON NAV  /  UPDATE" to "HORIZON NAV  /  MISE À JOUR",
         "USA" to "États-Unis",
+        "30 s" to "30 s",
     )
 }

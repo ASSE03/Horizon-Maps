@@ -5,6 +5,12 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Trajets planifiés : partir d'un autre endroit que là où vous êtes, programmer un départ, garder un trajet pour plus tard.
+- Bouchons et travaux annoncés deux fois (en avance puis juste avant), mesurés jusqu'à leur début, avec la longueur restante une fois dedans.
+- Distance affichée à côté du prochain stop, cédez-le-passage ou ralentisseur.
+- Radars : réglage de la distance d'alerte, plus d'alertes tardives.
+- Suggestion de plein sur chaque trajet au choix (Jamais, Longs trajets, Toujours), aussi sur Android Auto.
+- Android Auto : le bouton Signaler reste visible quand les autres s'effacent ; panneau des lieux sous la carte du virage.
 - Vos propres radars et zones de contrôle, gardés sur l'appareil (Signaler › Radar ou Zone de contrôle).
 - Un message de bienvenue quand vous entrez dans une nouvelle région ou un nouveau pays.
 - Vos contacts dans la recherche, et votre prochain rendez-vous sous la barre de recherche.
@@ -465,6 +471,7 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Réglages allégés : plus de rubrique de don, ni de proposition de don à l'ouverture.
 
 ### Corrigé
+- Textes restés en anglais traduits (« You have the latest version », téléchargements, recalcul, cartes hors ligne…).
 - Rond-point : la consigne « prenez la deuxième sortie » n'est plus répétée juste après en être sorti (TomTom en donnait une seconde à la sortie).
 - Un contrôle Waze posé sur un radar fixe déjà connu n'est plus signalé en double : seul le radar reste.
 - Autoroute annoncée à 50 : en passant près d'un panneau d'agglomération d'une route voisine, l'appli se croyait en ville ; une limite de 100 ou plus n'est plus jamais ramenée à 50, et les panneaux sont ignorés au-dessus de 95 km/h.

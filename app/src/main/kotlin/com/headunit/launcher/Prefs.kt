@@ -68,6 +68,8 @@ internal object PreferenceKeys {
     const val MAIN_BUTTON_SIZE = "mainbuttonsize"
     const val MAIN_ARROW_SIZE = "mainarrowsize"
     const val CAR_CARD_SIZE = "carcardsize"
+    /** The trip card's own size on Android Auto (%); follows [CAR_CARD_SIZE] until it is set (lucslav #662). */
+    const val CAR_TRIP_SIZE = "cartripsize"
     /** The turn card's arrow, height and width (%), on the phone / head unit and on Android Auto (ZarulOfficial #317). */
     const val TURN_ARROW = "turnarrow"
     const val TURN_HEIGHT = "turnheight"
@@ -122,6 +124,8 @@ internal object PreferenceKeys {
     const val CAM_HOW = "camhow"
     /** The camera banner on screen as you come up to one (#436). */
     const val CAM_POPUP = "campopup"
+    /** How far before a camera you are warned: "normal" (500 m) or "far" (1 km), see [CamWarn]. */
+    const val CAM_WARN = "camwarn"
     /** Upright screen: the trip sheet is slim; these keep a part of it showing all the time (all off to start with). */
     const val SHEET_BAR_FULL = "sheetbarfull"
     const val SHEET_NEXT_STOP = "sheetnextstop"
@@ -286,6 +290,7 @@ internal object PreferenceKeys {
     const val HABITS = "habits"
     const val HAZARDRADAR = "hazardradar"
     const val INCIDENTS = "incidents"
+    const val HOLDUP_WARN = "holdupwarn"
     const val KEEPON = "keepon"
     /** Phone: keep the screen on with no route too, for watching the traffic on the map (#369). */
     const val KEEPON_NOROUTE = "keepon_noroute"
@@ -311,6 +316,8 @@ internal object PreferenceKeys {
     const val PARKPROMPT = "parkprompt"
     const val PLACE_HOME = "place_home"
     const val PLANNED = "planned"
+    /** The scheduled trips (their numbers) whose notification has been shown, so none is shown twice. */
+    const val PLANNED_TOLD = "planned_told"
     const val POLICEALERTS = "policealerts"
     /** Warnings for the traffic service's "Police directing traffic" incidents (on by default; Settings > Alerts > Hazards). */
     const val POLICE_WARN = "policewarn"
@@ -331,6 +338,8 @@ internal object PreferenceKeys {
     const val CARSCALE_AA = "carscale_aa"
     /** Android Auto: the search bar, Home / Work and shortcuts drawn on the map (off for rotary-knob cars that can't tap them, #222). */
     const val CAR_MAPUI = "car_mapui"
+    /** Settings > Android Auto > Round screen: "auto", "on" or "off". */
+    const val CAR_ROUND = "car_round"
     /** When one of your saved routes fits the trip (#321): "offer" (listed first, and picked), "start" (start on it straight away) or "off". */
     const val MY_ROUTES = "myroutes"
     /** On a phone, on a route: leaving the app keeps the map going in a small picture-in-picture window (Srikanth1022v #301). */
@@ -343,6 +352,8 @@ internal object PreferenceKeys {
     const val CAR_MAPUI_HIDE = "car_mapui_hide"
     /** Android Auto: the sound button (Sound on / Alerts only / Muted) on the map when not navigating. */
     const val CAR_SOUND_BTN = "car_soundbtn"
+    /** Android Auto: Report stays up while the other buttons fade (on by default, GitHub #768). */
+    const val CAR_REPORT_KEEP = "car_reportkeep"
     /** The map in 3D (true) or flat 2D: remembered between drives, and shared by the phone / head unit and Android Auto. */
     const val VIEW_3D = "view3d"
     /** The donate card has been shown (it's shown once, a day or more after install). */
@@ -376,6 +387,10 @@ internal object PreferenceKeys {
     const val SPEED_SIDE = "speedside"
     /** Card positions on the Android Auto screen: the trip card and the speedometer. */
     const val CAR_TRIP_POS = "cartrippos"
+    /** Which top corner the turn card is in on Android Auto: "auto" (by the driving side), "left" or "right". */
+    const val CAR_CARDS_SIDE = "carcardsside"
+    /** The trip saved on the phone for Android Auto (see [SavedTrip]). */
+    const val SAVED_TRIP = "savedtrip"
     const val CAR_SPEED_SIDE = "carspeedside"
     /** Mapbox's HD roads: "auto" (on in the UK only), "on" or "off". */
     const val HD_ROADS = "hdroads"
@@ -482,6 +497,8 @@ internal object PreferenceKeys {
     /** Top speed for arrival times (GitHub #134): the number, and whether it's in "mph" or "kmh"; 0 = off. */
     const val TOP_SPEED = "top_speed"
     const val TOP_SPEED_UNIT = "top_speed_unit"
+    /** Arrival times at the speed you usually drive ([YourPace]); off also forgets what was learned (Cirrus-Nova). */
+    const val LEARN_PACE = "learnpace"
     const val LORRY_HEIGHT = "lorryh"
     const val LORRY_WIDTH = "lorryw"
     const val LORRY_LENGTH = "lorryl"
@@ -514,6 +531,10 @@ internal object PreferenceKeys {
     const val SHARED_OFF = "sharedoff"
     const val SHARED_INSTALL = "sharedinstall"
     const val SHARED_RULES = "sharedrules"
+    /** Your reports go to Pusula Maps' drivers as well ("yes"/"no"; unset: not asked yet), and which halves of the swap the server
+     *  said are on ("get,send"). */
+    const val SHARED_PARTNER = "sharedpartner"
+    const val SHARED_PARTNER_ON = "sharedpartneron"
     /** The server's IDs of the reports you shared, so removing one removes it for everyone (SharedReportLogic.noteSent). */
     const val SHARED_SENT = "sharedsent"
     const val RESUME = "resume"
@@ -530,6 +551,8 @@ internal object PreferenceKeys {
     const val SERVICESCARD = "servicescard"
     const val SKYWEATHER = "skyweather"
     const val SMARTFUEL = "smartfuel"
+    /** With [SMARTFUEL] on: a fuel stop is suggested on every route, not just the long ones. */
+    const val FUEL_ALWAYS = "fuelalways"
     const val SMARTVOICE = "smartvoice"
     const val SNAPROAD = "snaproad"
     const val SPEEDRING = "speedring"
@@ -571,6 +594,8 @@ internal object PreferenceKeys {
     const val TILT_CAR = "tiltcar"
     /** Full screen: the status and navigation bars hidden (off keeps a head unit's own bars showing). */
     const val FULLSCREEN = "fullscreen"
+    /** Sideways, keep the cards and buttons clear of the camera notch (on by default, GitHub #766). */
+    const val KEEP_CAMERA = "keepcam"
     const val NSW_FUEL_SECRET = "nswsecret"
     const val VOICE_ROADS = "voiceroads"
     /** Directions that name the traffic lights or stop sign at the turn ("At the traffic lights, turn right"), on the card and in the voice. */
@@ -580,6 +605,8 @@ internal object PreferenceKeys {
     const val OFFER_NO_TOLL = "offernotoll"
     const val ROAD_NAME_SIZE = "roadnamesize"
     const val CAR_ROAD_NAME_SIZE = "carroadnamesize"
+    /** The road name under the arrow: "blue", or "white" (black writing and a thin black edge), in the app and on Android Auto. */
+    const val ROAD_NAME_LOOK = "roadnamelook"
     const val CAR_MODEL = "carmodel"
     const val TRAFFIC_GREEN = "trafficgreen"
     const val TRAFFIC_HEAVY = "trafficheavy"
@@ -707,16 +734,23 @@ class Prefs(ctx: Context) {
 /** The map source: always OpenStreetMap's data, drawn in the app's own colours. */
 fun Prefs.mapSource(): String = "osm"
 
+/** Whether Android Auto has its cards on the right: on the left unless chosen otherwise ("auto": by the driving side, see [NavEngine.mirrored]). */
+fun Prefs.carCardsRight(): Boolean = when (s(PreferenceKeys.CAR_CARDS_SIDE, "left")) {
+    "left" -> false
+    "right" -> true
+    else -> when (s(PreferenceKeys.DRIVE, "")) { "lhd" -> true; "rhd" -> false; else -> s(PreferenceKeys.COUNTRYDETECTED, "").let { it.isNotBlank() && it.uppercase() !in KEEP_LEFT } }
+}
+
 /**
  * Where the speedometer sits on the Android Auto screen, as one choice: "bl" / "br" (a bottom corner), "middle" (under the turn
  * card) or "top" (the top right corner). It's kept as two settings (SPEED_POS_CAR, and CAR_SPEED_SIDE for which bottom corner),
  * which used to be two separate choices in Settings, one of which did nothing unless the other was on Bottom.
  */
-fun Prefs.carSpeedSpot(): String = when (s(PreferenceKeys.SPEED_POS_CAR, "bottom")) {
+fun Prefs.carSpeedSpot(mirrored: Boolean = false): String = when (s(PreferenceKeys.SPEED_POS_CAR, "bottom")) {
     "middle" -> "middle"
     "top", "corner" -> "top"
     // ("auto": away from the trip card, which is on the right only when it's been put there)
-    else -> when (s(PreferenceKeys.CAR_SPEED_SIDE, "auto")) { "left" -> "bl"; "right" -> "br"; else -> if (s(PreferenceKeys.CAR_TRIP_POS, "auto") == "right") "bl" else "br" }
+    else -> when (s(PreferenceKeys.CAR_SPEED_SIDE, "auto")) { "left" -> "bl"; "right" -> "br"; else -> if ((s(PreferenceKeys.CAR_TRIP_POS, "auto") == "right") != mirrored) "bl" else "br" }
 }
 
 fun Prefs.setCarSpeedSpot(spot: String) {

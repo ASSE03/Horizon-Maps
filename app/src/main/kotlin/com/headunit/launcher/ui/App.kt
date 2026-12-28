@@ -20,6 +20,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.systemBars
@@ -282,6 +284,8 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
     LaunchedEffect(richLook) { map.setRichRoute(richLook) }
     val roadNamePct = prefs.i(PreferenceKeys.ROAD_NAME_SIZE, 100).coerceIn(70, 200)
     LaunchedEffect(roadNamePct) { map.setRoadNameScale(roadNamePct / 100f) }
+    val roadWhite = prefs.s(PreferenceKeys.ROAD_NAME_LOOK, "blue") == "white"
+    LaunchedEffect(roadWhite) { map.setRoadNameWhite(roadWhite) }
     // petrol stations, chargers and car parks as their own icons (Settings › On the map › Places on the map, #577)
     val poiFuel = prefs.b(PreferenceKeys.POI_FUEL, true); val poiEv = prefs.b(PreferenceKeys.POI_EV, true); val poiPark = prefs.b(PreferenceKeys.POI_PARK, false)
     LaunchedEffect(poiFuel, poiEv, poiPark) { map.setPoiKinds(poiFuel, poiEv, poiPark) }
@@ -404,6 +408,11 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
                     MapHost(map, Modifier.fillMaxSize().bleedCutout(bleed), hidden = true)
                     MapLibreNavMap(engine, Modifier.fillMaxSize().bleedCutout(bleed), resting = covered)
                 }
+                // (someone already sharing their reports: with Pusula Maps too? Once, over the map, parked, and only when that swap is running)
+                // (in the map screen's own colours: these two are asked from outside it)
+                val askLook = LocalVw.current.let { b -> remember(b) { navVw(b) } }
+                if (setupDone && !settings && !carOn) androidx.compose.runtime.CompositionLocalProvider(LocalVw provides askLook) { PartnerAsk(engine, busy = engine.askShare || whatsNewVisible || donateVisible || playInviteVisible) }
+                if (setupDone && !carOn) androidx.compose.runtime.CompositionLocalProvider(LocalVw provides askLook) { PlannedAsk(engine) }
                 if (!setupDone) {
                     SetupScreen(prefs, engine) { settings = false }
                 } else if (!settings && carOn && !phoneMap) {
@@ -567,10 +576,13 @@ fun App(prefs: Prefs, engine: NavEngine, map: MapBinding) { SafeArea(prefs) { Te
 internal fun SafeArea(prefs: Prefs, content: @Composable () -> Unit) {
     // (the cards, buttons and screens stay clear of the camera; the map itself reaches round it in full screen: see bleedCutout)
     val full = prefs.b(PreferenceKeys.FULLSCREEN, true)
-    val ins = if (full) notchInsets() else notchInsets().union(WindowInsets.systemBars)
-    androidx.compose.foundation.layout.Box(
-        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).windowInsetsPadding(ins),
-    ) { content() }
+    val keep = prefs.b(PreferenceKeys.KEEP_CAMERA, true)
+    val ins = if (full) notchInsets(keep) else notchInsets(keep).union(WindowInsets.systemBars)
+    androidx.compose.runtime.CompositionLocalProvider(LocalKeepCamera provides keep) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).windowInsetsPadding(ins),
+        ) { content() }
+    }
 }
 
 
@@ -582,8 +594,14 @@ internal object NotchUi { var reach by androidx.compose.runtime.mutableStateOf(f
  * by itself, and the last gap from full screen would stay (a second black strip when Full screen was switched off).
  */
 @Composable
-private fun notchInsets(): WindowInsets =
-    if (android.os.Build.VERSION.SDK_INT >= 35 || NotchUi.reach) WindowInsets.displayCutout else WindowInsets(0, 0, 0, 0)
+private fun notchInsets(keep: Boolean): WindowInsets {
+    if (android.os.Build.VERSION.SDK_INT < 35 && !NotchUi.reach) return WindowInsets(0, 0, 0, 0)
+    // switched off: a notch at the side (the phone held sideways) is used; one at the top stays clear, or it would hide the turn
+    return if (keep) WindowInsets.displayCutout else WindowInsets.displayCutout.only(WindowInsetsSides.Vertical)
+}
+
+/** Settings › "Keep clear of the camera when sideways", handed down from SafeArea so the map's bleed matches it. */
+private val LocalKeepCamera = androidx.compose.runtime.compositionLocalOf { true }
 
 /**
  * Lets the map run under the camera notch in full screen: the screen's contents are kept clear of the notch, and this stretches the
@@ -592,7 +610,7 @@ private fun notchInsets(): WindowInsets =
 @Composable
 internal fun Modifier.bleedCutout(on: Boolean): Modifier {
     if (!on) return this
-    val ins = notchInsets()
+    val ins = notchInsets(LocalKeepCamera.current)
     val d = androidx.compose.ui.platform.LocalDensity.current
     val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
     val l = ins.getLeft(d, dir); val t = ins.getTop(d); val rr = ins.getRight(d, dir); val b = ins.getBottom(d)

@@ -1,6 +1,7 @@
 package com.headunit.launcher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -282,9 +283,77 @@ class ScreenFitTest {
         assertEquals(84f, ScreenFit.speedRight(800f, 716f, 84f, 0f, 0f, false), 0.1f)
     }
 
+    /** Split screen, the music player on the right: the speed never goes past the app's own part (JMonkeyy64). */
+    @Test fun splitScreenSpeedStaysInItsPart() {
+        // buttons up, then only Report's row left: the part reaches 830
+        var e = ScreenFit.tileEdge(0f, 754f, 76f)
+        assertEquals(526f, ScreenFit.speedRight(1280f, 754f, 84f, 754f, 1f, false, e), 0.1f)
+        e = ScreenFit.tileEdge(e, 830f, 76f)
+        assertEquals(450f, ScreenFit.speedRight(1280f, 830f, 84f, 754f, 1f, false, e), 0.1f)
+        // the buttons are back, and hidden again without Android Auto saying so
+        e = ScreenFit.tileEdge(e, 754f, 76f)
+        assertEquals(526f, ScreenFit.speedRight(1280f, 754f, 84f, 754f, 1f, true, e), 0.1f)
+        assertEquals(450f, ScreenFit.speedRight(1280f, 754f, 84f, 754f, 1f, false, e), 0.1f)
+        // a smaller part from now on
+        assertEquals(430f, ScreenFit.tileEdge(e, 430f, 76f), 0.1f)
+    }
+
     /** The row of buttons over the route choice, against a photo of one (about 457 dp), and never thought narrower than it is. */
     @Test fun routeButtonsRow() {
         val w = ScreenFit.stripWidth(listOf("Start", "Demo", "Next route", "Cancel"))
         assertTrue("$w", w in 457f..530f)
+    }
+
+    @Test fun onATallCarScreenTheCardsMoveUpOnceTheButtonsHide() {
+        assertEquals(114f, ScreenFit.cardsTop(114f, 1.5f, true), 0.01f)
+        assertEquals(0f, ScreenFit.cardsTop(114f, 1.5f, false), 0.01f)
+        assertEquals(20f, ScreenFit.cardsTop(20f, 1.5f, false), 0.01f)
+        assertEquals(114f, ScreenFit.cardsTop(114f, 0f, false), 0.01f)
+    }
+
+    @Test fun theCarsArrowGoesTowardsTheDriverOnEitherSide() {
+        // the turn card and trip card on the left (right-hand drive), then the same mirrored
+        val left = listOf(floatArrayOf(0.02f, 0.05f, 0.34f, 0.3f), floatArrayOf(0.02f, 0.7f, 0.34f, 0.97f))
+        val right = left.map { floatArrayOf(1f - it[2], it[1], 1f - it[0], it[3]) }
+        val r = ScreenFit.carArrowShift(left, false); val l = ScreenFit.carArrowShift(right, true)
+        assertTrue(r > 0.0); assertEquals(r, -l, 1e-6)
+        // the same place the app gives it for cards that size
+        assertEquals(ScreenFit.arrowShift(listOf(floatArrayOf(0f, 0f, 0.34f, 1f)), false), r, 1e-6)
+        // with no cards it is still a little to the driver's side
+        assertTrue(ScreenFit.carArrowShift(emptyList(), false) > 0.0); assertTrue(ScreenFit.carArrowShift(emptyList(), true) < 0.0)
+    }
+
+    @Test fun theCarsArrowWithOnlyTheSearchBarIsWhereTheAppHasIt() {
+        fun at(right: Boolean, l: Double, r: Double) = l + (r - l) * (0.5 + ScreenFit.carFoldedShift(right, doubleArrayOf(l, r)) / 2)
+        // Android Auto's buttons up (a column on the right taken away) or not: the same place on the whole screen
+        for (r in listOf(1.0, 0.95, 0.905)) { assertEquals(0.57, at(false, 0.0, r), 1e-6); assertEquals(0.43, at(true, 0.0, r), 1e-6) }
+        // split screen: by the middle of our part
+        assertEquals(0.285, at(false, 0.0, 0.5), 1e-6); assertEquals(0.215, at(true, 0.0, 0.5), 1e-6)
+    }
+
+    @Test fun aWholeScreenAgainIsToldFromAPartOfASplitOne() {
+        // the buttons' column and row taken off a whole screen
+        assertTrue(ScreenFit.wholeAgain(1280, 660, 1180, 580))
+        // beside a music panel, about two thirds of the width
+        assertFalse(ScreenFit.wholeAgain(1280, 660, 760, 580))
+        assertFalse(ScreenFit.wholeAgain(0, 0, 1180, 580))
+    }
+
+    /** A narrow part of Android Auto's split screen stacks its cards; the wide part keeps them beside the map (JMonkeyy64). */
+    @Test fun narrowSplitScreenIsUpright() {
+        assertTrue(ScreenFit.uprightTile(435f, 720f)); assertTrue(ScreenFit.uprightTile(272f, 480f))
+        assertFalse(ScreenFit.uprightTile(832f, 720f)); assertFalse(ScreenFit.uprightTile(756f, 720f)); assertFalse(ScreenFit.uprightTile(652f, 720f))
+    }
+
+    /** The road name under the arrow isn't half covered by the cards beside it. */
+    @Test fun roadNameKeepsClearOfTheCards() {
+        val cards = arrayOf(floatArrayOf(0f, 0.7f, 0.4f, 1f), floatArrayOf(0.7f, 0.8f, 0.8f, 1f), FloatArray(4))
+        fun at(x: Float, y: Float, w: Float) = ScreenFit.nameClear(x, y, w, 30f, cards, 0, 1000f, 1000f, 10f)
+        assertEquals(450f, at(450f, 900f, 100f), 0.01f)          // clear already
+        assertEquals(380f, at(380f, 600f, 100f), 0.01f)          // above the cards
+        assertEquals(410f, at(380f, 900f, 200f), 0.01f)          // moved over a little
+        assertTrue(at(350f, 900f, 300f).isNaN())                  // no room between them
+        assertTrue(at(260f, 900f, 200f).isNaN())                  // too far from your arrow
+        assertEquals(350f, ScreenFit.nameClear(350f, 900f, 300f, 30f, cards, 2, 1000f, 1000f, 10f), 0.01f)
     }
 }
