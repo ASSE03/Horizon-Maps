@@ -7833,7 +7833,16 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     fun reportName(k: String) = when (k) { "accident" -> "Accident"; "hazard" -> "Hazard"; "breakdown" -> "Broken-down vehicle"; "mobilecam" -> "Mobile speed camera"; "traffic" -> "Traffic jam"; "roadworks" -> "Roadworks"; "closed" -> "Road closed"; else -> "Police" }
 
     /** Reports still in force: yours, and (fork FR) those from Waze. */
-    fun reportsActive(): List<Report> = myReports() + WazeFr.active().map { Report(it.kind, it.pos, it.t, it.id) }
+    fun reportsActive(): List<Report> = myReports() + WazeFr.active()
+        // fork FR : un contrôle Waze posé sur un radar fixe déjà connu (souvent le radar lui-même, signalé par les wazeurs) n'est pas
+        // montré ni annoncé en double : seul le radar reste (Cédric 28/12)
+        .filter { w -> w.kind != "police" || !nearKnownCamera(w.pos) }
+        .map { Report(it.kind, it.pos, it.t, it.id) }
+
+    /** Fork FR : un radar fixe connu (fichier France, OpenStreetMap, ou un des vôtres) à moins de 250 m. */
+    private fun nearKnownCamera(p: LL): Boolean = try {
+        cameras.any { Geo.dist(it, p) < 250.0 } || (myCamsOn() && MyCams.list.any { m -> !m.zone && m.pts.any { Geo.dist(it, p) < 250.0 } })
+    } catch (e: Exception) { false }
 
     /** Your own reports still in force (older police-only reports are read too). */
     private fun myReports(): List<Report> {

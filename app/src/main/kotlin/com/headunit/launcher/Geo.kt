@@ -935,7 +935,9 @@ object TomTomRest {
             }
             val rx = i.optInt("roundaboutExitNumber", 0)
             if (i.optString("junctionType").equals("ROUNDABOUT", true) && !man.startsWith("ROUNDABOUT") && !man.startsWith("ARRIVE")) {
-                if (rx == 0) fromExit += it
+                // (fork FR : avec ou sans numéro de sortie : TomTom en met parfois un aussi sur l'instruction de sortie, qui était alors
+                // annoncée comme un second rond-point, « prenez la deuxième sortie », juste après en être sorti, Cédric 28/12)
+                fromExit += it
                 // These are all drawn as a roundabout (never a plain turn arrow): the angle just says which way the exit points
                 val ang = i.optDouble("turnAngleInDecimalDegrees", 0.0)
                 man = Geo.roundName(ang)
@@ -956,7 +958,13 @@ object TomTomRest {
         val steps = ArrayList<Step>()
         for ((n, s) in steps0.withIndex()) {
             val prev = steps.lastOrNull()
-            if (n in fromExit && prev != null && prev.maneuver.startsWith("ROUNDABOUT") && s.off - prev.off < 200.0) continue
+            if (n in fromExit && prev != null && prev.maneuver.startsWith("ROUNDABOUT") &&
+                // (avec un numéro de sortie, seulement tout près : plus loin, ce peut être un second rond-point sans instruction d'entrée)
+                s.off - prev.off < (if (s.roundExit > 0) 150.0 else 300.0)) {
+                // (le numéro de sortie de l'instruction de sortie, si celle d'entrée n'en avait pas)
+                if (prev.roundExit == 0 && s.roundExit > 0) steps[steps.size - 1] = prev.copy(roundExit = s.roundExit)
+                continue
+            }
             steps += s
         }
         val laneSecs = ArrayList<LaneSec>()

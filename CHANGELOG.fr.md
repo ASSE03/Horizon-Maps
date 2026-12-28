@@ -465,6 +465,8 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Réglages allégés : plus de rubrique de don, ni de proposition de don à l'ouverture.
 
 ### Corrigé
+- Rond-point : la consigne « prenez la deuxième sortie » n'est plus répétée juste après en être sorti (TomTom en donnait une seconde à la sortie).
+- Un contrôle Waze posé sur un radar fixe déjà connu n'est plus signalé en double : seul le radar reste.
 - Autoroute annoncée à 50 : en passant près d'un panneau d'agglomération d'une route voisine, l'appli se croyait en ville ; une limite de 100 ou plus n'est plus jamais ramenée à 50, et les panneaux sont ignorés au-dessus de 95 km/h.
 - Android Auto en écran partagé (deux applis) : le compteur et la limitation partaient sous l'autre appli quand les boutons se cachaient.
 - Écran conducteur d'Android Auto : la carte suit le jour et la nuit de l'écran principal, couleurs comprises (elle restait sombre en plein jour) ; sur un petit écran (comme la carte Android Auto de MG4Dash), carte et flèche réduites ; logo Mapbox dans le coin choisi, au plus près du bord.
