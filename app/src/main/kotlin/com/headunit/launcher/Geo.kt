@@ -958,9 +958,9 @@ object TomTomRest {
         val steps = ArrayList<Step>()
         for ((n, s) in steps0.withIndex()) {
             val prev = steps.lastOrNull()
-            if (n in fromExit && prev != null && prev.maneuver.startsWith("ROUNDABOUT") &&
-                // (avec un numéro de sortie, seulement tout près : plus loin, ce peut être un second rond-point sans instruction d'entrée)
-                s.off - prev.off < (if (s.roundExit > 0) 150.0 else 300.0)) {
+            // (avec un numéro de sortie, seulement tout près : plus loin, ce peut être un second rond-point sans instruction d'entrée)
+            val foldMax = if (s.roundExit > 0) 150.0 else 300.0
+            if (n in fromExit && prev != null && prev.maneuver.startsWith("ROUNDABOUT") && (s.off - prev.off) < foldMax) {
                 // (le numéro de sortie de l'instruction de sortie, si celle d'entrée n'en avait pas)
                 if (prev.roundExit == 0 && s.roundExit > 0) steps[steps.size - 1] = prev.copy(roundExit = s.roundExit)
                 continue
