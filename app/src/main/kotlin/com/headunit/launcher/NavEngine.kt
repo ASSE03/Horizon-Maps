@@ -11614,8 +11614,6 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
     }
 
     fun stopSim() { finishSim(); carEngine()?.let { if (it.simMode != 0) it.stopSim() } }
-    /** Fork FR : la vitesse affichée au compteur : en démo accélérée, la vitesse « normale », sans le ×2 à ×8. */
-    val shownSpeed: Double get() = (fix?.speed ?: 0.0) / maxOf(1, simMode)
 
     /** Fork FR : le contexte de l'appli (notifications). */
     val appCtx: Context get() = ctx

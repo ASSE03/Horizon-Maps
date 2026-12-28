@@ -694,8 +694,6 @@ class CarSurface(private val carContext: CarContext, private val onReady: (MapBi
             // and rendering work on the car display. This is scoped to the car map; the phone app's
             // Street lamps preference remains unchanged.
             m.carMap = true
-            // a touch thicker route line on the car screen, where it looked thin against the buildings
-            m.routeBoost = 1.2f
             // (before its style is built: the route line's width goes by it)
             m.mirrorRatio = ratio
             val root = FrameLayout(p.context)

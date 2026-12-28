@@ -1815,7 +1815,6 @@ private fun TripArea(engine: NavEngine, shareEta: () -> Unit, narrow: Boolean = 
                 val evPct = engine.evCardPct()
                 val evStat = evPct != null && engine.evLevelKnown && engine.prefs.b(PreferenceKeys.EV_PCT_CARD, true)
                 val evCol = if (evPct == null) c.text else if (evPct < 10) Bad else if (evPct < 20) Warn else Good
-                val evStat = evPct != null && engine.prefs.b(PreferenceKeys.EV_PCT_CARD, true)
                 // fork FR : la batterie maintenant, à côté de celle à l'arrivée (comme ABRP)
                 val evNow = if (evPct != null) engine.evLivePct() else null
                 val nowCol = if (evNow == null) c.text else if (evNow < 10) Bad else if (evNow < 20) Warn else c.text
