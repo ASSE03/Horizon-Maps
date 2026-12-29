@@ -273,6 +273,8 @@ private fun CarLiveSettings(engine: NavEngine, dark: State<Boolean>) {
     // (petrol stations, chargers and car parks as their own icons, set from the start as well as on a change, #577)
     val poiFuel = prefs.b(PreferenceKeys.POI_FUEL, true); val poiEv = prefs.b(PreferenceKeys.POI_EV, true); val poiPark = prefs.b(PreferenceKeys.POI_PARK, false)
     androidx.compose.runtime.LaunchedEffect(poiFuel, poiEv, poiPark) { map.setPoiKinds(poiFuel, poiEv, poiPark) }
+    val poiSize = prefs.s(PreferenceKeys.POI_SIZE, "normal")
+    androidx.compose.runtime.LaunchedEffect(poiSize) { com.headunit.launcher.MapLibreEngine.setPoiSize(poiSize) }
     // the map source, traffic and key are read when the style is applied: apply it again in the car's current day / night
     val style = prefs.mapSource()
     val traffic = prefs.b(PreferenceKeys.TRAFFIC, true)
@@ -668,6 +670,11 @@ private fun CarScreenBody(engine: NavEngine, a: android.graphics.Rect?, actions:
             if (!colShown) engine.setPanel(1, 0f, 0f, 0f, 0f)
             if (!stackShown) { if (!(arriving && portrait) && !(colShown && guiding && carTripAt != "auto")) engine.bottomCover = 0.0; engine.setCover(1, 0f, 0f, 0f, 0f) }
             if (!(guiding && hasTurn) || arriving) engine.setCover(0, 0f, 0f, 0f, 0f)
+        }
+
+        // HERE's credit: under the cards, and clear of them and of what Android Auto itself covers
+        HereCredit(engine, car = true, beside = true, area = floatArrayOf(vL / wPx, vT / hPx, (vL + vW) / wPx, (vT + vH) / hPx)) {
+            engine.map.covers.toList() + (0..2).map { i -> val p = engine.panelAt(i); floatArrayOf((vL + p[0] * vW) / wPx, (vT + p[1] * vH) / hPx, (vL + p[2] * vW) / wPx, (vT + p[3] * vH) / hPx) }
         }
 
         // the turn card, top left (as in the app)
@@ -1736,7 +1743,9 @@ private fun CarRoutePreview(engine: NavEngine) {
     val shown = remember(rs) { routesToShow(rs) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // (three lines a route take about 84 dp, two about 58, the fuel cost 21 more, and everything round them about 160)
-        val low = maxHeight < 160.dp + (if (mpg != null && ppl != null && !carDrivingOnly) 105.dp else 84.dp) * shown.size
+        // (and what the tolls cost as much again)
+        val tollCosts = !carDrivingOnly && shown.any { (rs[it].tollCost?.eur ?: 0.0) > 0.0 }
+        val low = maxHeight < 160.dp + (84.dp + (if (mpg != null && ppl != null && !carDrivingOnly) 21.dp else 0.dp) + (if (tollCosts) 21.dp else 0.dp)) * shown.size
         val gap = if (low) 6.dp else 10.dp
         Column(Modifier.fillMaxWidth().floating(if (low) 24.dp else 28.dp).padding(if (low) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1780,7 +1789,9 @@ private fun CarRoutePreview(engine: NavEngine) {
                         if (r.noToll) {
                             val extra = Math.round((r.time - rs.minOf { it.time }) / 60.0).toInt()
                             if (extra >= 1) Text(L.t("No tolls · +{0} min", extra), color = delayTint(0, c.surface), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        } else if (r.toll && rs.any { it.noToll }) Text(L.t("Tolls"), color = delayTint(1, c.surface), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        } else if (sel || !low || rs.any { it.noToll }) tollLine(engine.prefs, rs, r, costs = !carDrivingOnly)?.let {
+                            Text(it, color = delayTint(1, c.surface), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         // (just the chosen route's when there's little height, so the list doesn't grow past the screen)
                         if (mpg != null && ppl != null && !carDrivingOnly && (sel || !low)) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                             androidx.compose.material3.Icon(if (ev) androidx.compose.material.icons.Icons.Rounded.EvStation else androidx.compose.material.icons.Icons.Rounded.LocalGasStation, null, tint = c.sub, modifier = Modifier.size(14.dp))

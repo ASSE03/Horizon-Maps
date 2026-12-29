@@ -172,7 +172,7 @@ class MainActivity : ComponentActivity() {
                     // flick between two slightly different distances)
                     if (te != null && !RouteSync.carConnected()) try {
                         NavService.update(applicationContext, te.first, te.second, engine.imperial, !engine.mirrored,
-                            engine.roundaboutClockwise, prefs.b(PreferenceKeys.TURN_NOTIF, true))
+                            engine.roundaboutClockwise, prefs.b(PreferenceKeys.TURN_NOTIF, true), engine.speedLimit, engine.limitEstimated)
                     } catch (e: Throwable) { }
                 }
         }
@@ -478,7 +478,7 @@ private fun StartupCrashPage(report: String, onRetry: () -> Unit) {
         androidx.compose.material3.Text("Désolé. Envoyer le rapport ci-dessous permet de corriger le problème pour cet autoradio. Il ne contient rien de personnel.", color = fg.copy(alpha = 0.75f), fontSize = 15.sp)
         androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
             androidx.compose.material3.Button({
-                val url = "https://github.com/${BuildConfig.UPDATE_REPO}/issues/new?title=" + android.net.Uri.encode("Crash on start: ${Build.MANUFACTURER} ${Build.MODEL}") + "&body=" + android.net.Uri.encode(report.take(5000))
+                val url = ReportLink.url("Crash on start: ${Build.MANUFACTURER} ${Build.MODEL}", report)
                 try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 catch (e: Exception) { android.widget.Toast.makeText(ctx, "Pas de navigateur sur cet appareil : utilisez Copier", android.widget.Toast.LENGTH_LONG).show() }
             }) { androidx.compose.material3.Text("Envoyer sur GitHub") }

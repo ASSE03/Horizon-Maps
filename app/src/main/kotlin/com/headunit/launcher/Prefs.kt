@@ -124,6 +124,8 @@ internal object PreferenceKeys {
     const val CAM_HOW = "camhow"
     /** The camera banner on screen as you come up to one (#436). */
     const val CAM_POPUP = "campopup"
+    /** Keep the camera pop-up banner on screen until you pass the camera, instead of hiding it after a few seconds. */
+    const val CAM_POPUP_STAY = "campopupstay"
     /** How far before a camera you are warned: "normal" (500 m) or "far" (1 km), see [CamWarn]. */
     const val CAM_WARN = "camwarn"
     /** Upright screen: the trip sheet is slim; these keep a part of it showing all the time (all off to start with). */
@@ -258,6 +260,8 @@ internal object PreferenceKeys {
     const val POI_FUEL = "poifuel"
     const val POI_EV = "poiev"
     const val POI_PARK = "poipark"
+    /** How big the place icons are on the map: "small" (as they were before #806), "normal" or "large". */
+    const val POI_SIZE = "poisize"
     /** A portrait screen with no route: just the search bar at the top, and your places, music and notices in a sheet along the bottom. */
     const val PORTRAIT_SHEET = "portraitsheet"
     const val DATASNOOZE = "datasnooze"
@@ -438,6 +442,8 @@ internal object PreferenceKeys {
     const val MOONLIT = "moonlit"
     /** Night looks like dusk: the map keeps the evening light at night instead of going fully dark (off to start with). */
     const val NIGHT_AS_DUSK = "nightasdusk"
+    /** The app's cards and buttons: "horizon" (its own colours) or "system" (from the wallpaper), #676. */
+    const val APP_COLOURS = "appcolours"
     /** Light and weather (Settings > Map look): night brightness and moon strength in percent (100 as Mapbox / as first made). */
     const val NIGHT_BRIGHT = "nightbright"
     /** How bright the day map is (%), as Night brightness is for the night one: the map options panel's slider sets whichever is showing. */
@@ -505,6 +511,8 @@ internal object PreferenceKeys {
     const val LORRY_WEIGHT = "lorryt"
     const val LORRY_AXLE = "lorryaxle"
     const val LORRY_HAZMAT = "lorryhaz"
+    /** The load's ADR tunnel code: "any" (not set), or "B" to "E" (#677). */
+    const val LORRY_ADR = "lorryadr"
     const val NORTH_UP_CAR = "northupcar"
     /** Stopped for 30 s: the map pulls back to a top-down view of the traffic round you. */
     const val STOPPED_OVERVIEW = "stopview"
@@ -578,6 +586,8 @@ internal object PreferenceKeys {
     const val VOICE_CHANNEL = "voicechan"
     /** The music is paused while the voice speaks, instead of lowered (bluelions25 #338: lowered, but not low enough). */
     const val VOICE_PAUSES_MUSIC = "voicepausesmusic"
+    /** Whether beeps and spoken alerts lower (or pause) the music. Off plays them over the music; turn-by-turn directions still lower it. */
+    const val ALERT_DUCK = "alertduck"
     /** The voice is made into a sound file and played by the app itself, like the chimes (bluelions25 #331). */
     const val VOICE_VIA_APP = "voiceviaapp"
     /** How much louder the voice the app plays itself is made, in dB (0 to 18; Mirrrik #362). */
@@ -640,6 +650,9 @@ internal object AppLook {
     val rich: Boolean get() = false
     /** Horizon, the standard look (on the phone, the head unit and Android Auto); Classic is the other one. */
     val dock: Boolean get() = prefs?.s(PreferenceKeys.APP_STYLE, "dock") != "classic"
+    /** The cards and buttons in the colours Android makes from the wallpaper (Material You, Android 12 and later), #676. */
+    val system: Boolean get() = canSystem && prefs?.s(PreferenceKeys.APP_COLOURS, "horizon") == "system"
+    val canSystem: Boolean get() = android.os.Build.VERSION.SDK_INT >= 31
 }
 
 class Prefs(ctx: Context) {
@@ -734,11 +747,14 @@ class Prefs(ctx: Context) {
 /** The map source: always OpenStreetMap's data, drawn in the app's own colours. */
 fun Prefs.mapSource(): String = "osm"
 
-/** Whether Android Auto has its cards on the right: on the left unless chosen otherwise ("auto": by the driving side, see [NavEngine.mirrored]). */
+/** Whether the driver sits on the right: as chosen in Settings ("lhd"/"rhd"), or by the country; false until that's known. */
+internal fun driverOnRight(drive: String, country: String): Boolean = when (drive) { "lhd" -> false; "rhd" -> true; else -> country.uppercase() in KEEP_LEFT }
+
+/** Whether Android Auto has its cards on the right: on the left unless chosen otherwise ("auto": on the driver's side, joebGer19 #811). */
 fun Prefs.carCardsRight(): Boolean = when (s(PreferenceKeys.CAR_CARDS_SIDE, "left")) {
     "left" -> false
     "right" -> true
-    else -> when (s(PreferenceKeys.DRIVE, "")) { "lhd" -> true; "rhd" -> false; else -> s(PreferenceKeys.COUNTRYDETECTED, "").let { it.isNotBlank() && it.uppercase() !in KEEP_LEFT } }
+    else -> driverOnRight(s(PreferenceKeys.DRIVE, ""), s(PreferenceKeys.COUNTRYDETECTED, ""))
 }
 
 /**
@@ -762,6 +778,8 @@ fun Prefs.setCarSpeedSpot(spot: String) {
 }
 
 /** Saves a TomTom key. (It's used for search, routes and traffic; it no longer switches the map to TomTom's.) */
+/** The user's own TomTom key ("": none). The Google Play edition doesn't use TomTom at all, not even with a key kept from before. */
+fun Prefs.tomTomKey(): String = if (BuildConfig.STORE == "play") "" else s(PreferenceKeys.API_KEY, "").ifBlank { BuildConfig.TOMTOM_API_KEY }.trim()
 fun Prefs.setApiKey(k: String) {
     put(PreferenceKeys.API_KEY, k.trim())
 }

@@ -1031,7 +1031,7 @@ class MapScreen(carContext: CarContext, private val holder: CarHolder) : Screen(
         if (guiding && t != null && eta != null && tsig != lastTrip) {
             lastTrip = tsig
             try { nav?.updateTrip(trip(e, t, eta)) } catch (x: Exception) { }
-            try { NavService.update(carContext.applicationContext, t, eta, e.imperial, !e.mirrored, e.roundaboutClockwise, e.prefs.b(PreferenceKeys.TURN_NOTIF, true)) } catch (x: Exception) { }
+            try { NavService.update(carContext.applicationContext, t, eta, e.imperial, !e.mirrored, e.roundaboutClockwise, e.prefs.b(PreferenceKeys.TURN_NOTIF, true), e.speedLimit, e.limitEstimated) } catch (x: Exception) { }
         }
         CarTicks.tick?.invoke()
     }
@@ -2212,6 +2212,6 @@ private fun CarMapLibre(engine: NavEngine, m: MapBinding, root: FrameLayout, rat
                 MapLibreTest.carShowing = false
             }
         }
-        com.headunit.launcher.ui.MapLibreNavMap(engine, androidx.compose.ui.Modifier.fillMaxSize(), ratio)
+        com.headunit.launcher.ui.MapLibreNavMap(engine, androidx.compose.ui.Modifier.fillMaxSize(), ratio, here = true)
     }
 }

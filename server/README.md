@@ -1,21 +1,11 @@
 # Horizon Maps Plus key server
 
-A small Cloudflare Worker that lets Plus subscribers on the Google Play edition use the developer's TomTom account without
-putting any key inside the app.
+A small Cloudflare Worker for the Google Play edition: it checks Plus subscriptions, and passes on HERE's live traffic to Plus
+subscribers without putting any key inside the app.
 
-- `POST /session`: the app asks for access. Plus subscribers (checked with Google Play) get a session for TomTom that lasts
-  one hour. The MapLibre app sends `"map": "maplibre"` and gets no Mapbox token; the free MapLibre app doesn't ask at all.
-  Older Mapbox versions of the app still get an hour-long Mapbox token while `MAPBOX_USER` and `MAPBOX_SECRET` are set (see
-  **Retiring Mapbox** below).
-- `/tomtom/...`: TomTom requests from Plus subscribers, passed on with the real TomTom key added here.
-  Traffic incident requests (`maps/orbis/traffic/incidents/details`) are shared: the box is moved to a 0.1 degree grid
-  (and made a little larger, so every phone in the square gets what it asked for) and the answer is kept for 90 seconds
-  in Cloudflare's cache, so most phones never reach TomTom. Nothing is logged. To change the time or grid, see
-  `INCIDENT_TTL`, `GRID` and `MARGIN` at the top of that part of `worker.js`. Check TomTom's terms before raising the time.
-
-- **Fair use:** each install may make 1,500 requests a day that really reach TomTom (and 120 a minute), counted in the server's
-  memory (a soft limit: a restart clears it). Past that the server answers 429 until midnight UTC. Change `DAILY_LIMIT` and
-  `BURST_LIMIT` in `worker.js`. After changing the server, run `wrangler deploy` again.
+- `POST /session`: the app asks for access. Plus subscribers (checked with Google Play) get a session that lasts one hour. Very old
+  versions of the app, from before the MapLibre map, are told to update.
+- `/here/...`: live traffic (see **HERE live traffic** below).
 
 The keys never leave the server. The app only ever holds tokens that stop working within an hour.
 
@@ -23,6 +13,55 @@ The keys never leave the server. The app only ever holds tokens that stop workin
 
 `GET /weather?lat=..&lon=..` (`weather.js`): the forecast for the Google Play version, from MET Norway (CC BY 4.0, paid apps included). Everyone in the
 same 0.1 degree square shares an answer for half an hour. Nothing about who asked is kept.
+
+## HERE live traffic (Plus)
+
+`GET /here/tile/<z>/<x>/<y>` (`here.js`): one square of the map with the traffic on its roads, from HERE's Traffic Vector Tile API v2. For Plus
+subscribers on Google Play only, on phones and Android Auto: **never on a head unit fitted in a car** (HERE's Platform Terms, 3.c.i). The server
+can't tell what it is talking to, so that check is the app's job. **It is off until it is set up.**
+
+`POST /here/flow` is HERE's Traffic API v7: the roads round the car or along a route as a list, with their normal speeds too. It costs about 25 times as
+much for each request, the app doesn't use it, and it has a switch and limits of its own (`HERE_ROUTES...`). It is kept for arrival times later.
+
+`POST /here/find` is HERE's Geocoding & Search API v7, for a house number our own search files haven't got. The app asks only when search is pressed,
+never as you type, and sends what was typed with the position rounded to about 1 km. It has its own switch and limits (`HERE_SEARCH...`).
+
+**Setting it up:** in the Cloudflare dashboard, Workers > `horizon-maps-keys` > Settings > Variables and secrets:
+1. Add, type **Secret**, name `HERE_KEY`, value: the API key of the HERE app "horizon-traffic". Never put it in a file here.
+2. Set `HERE_TRAFFIC` to `on` (and in `wrangler.toml`, or the next deploy switches it off again).
+3. Open `/health`: `here` should say `on, 0% of the monthly cap used`. (That page never asks HERE anything, so it uses nothing up. A wrong key
+   only shows when the app asks for traffic.)
+
+**The settings** (in the same place, and in `wrangler.toml`; a change works at once):
+- `HERE_TRAFFIC`: `on` or `off`. Off stops the traffic on the map straight away.
+- `HERE_MONTH_CAP`: the most squares in a calendar month (UTC), everyone together. Then traffic stops until the 1st.
+- `HERE_DAY_LIMIT`: the most squares for one subscriber in a day (UTC). One look at the map is about 3 to 5.
+- `HERE_ROUTES`, `HERE_ROUTES_MONTH_CAP`, `HERE_ROUTES_DAY_LIMIT`: the same for the route lists. Leave them off.
+- `HERE_SEARCH`, `HERE_SEARCH_MONTH_CAP`, `HERE_SEARCH_DAY_LIMIT`: the same for house numbers, one lookup each.
+- Missing, 0 or mistyped (even `500,000`, with a comma) means no requests at all, never "no limit".
+
+Both counts are kept in D1, so a restart doesn't clear them, and each request is counted before it is sent. If the database doesn't answer,
+nothing is sent. A request HERE fails to answer still counts.
+
+**What may be asked for:** squares from zoom 7 to 12 (6 km across or more in Britain; closer in, the app stretches the last one). For the lists, a circle of 100 m to 10 km, or a route of up to 300 points and 400 km, 10 to 200 m each side. (HERE's own limits are 50 km,
+300 points, 500 km and 5 km.) They are at the top of `here.js`. Only HERE's standard coverage is asked for: "deep coverage" (more small streets) is charged differently.
+
+**Price** (HERE's own table, 28 December 2026, before tax; check here.com/get-started/pricing). Every request is one transaction:
+- squares: 30,000 a month free, then EUR 0.095 ($0.12) per 1,000 up to 5 million. So a cap of 500,000 is at most about EUR 45 a month.
+- house numbers: 30,000 a month free, then EUR 0.70 per 1,000 up to 5 million. The cap is 30,000, so they are free until it is raised.
+- route lists: 5,000 a month free, then EUR 2.33 ($2.92) per 1,000 up to 200,000, then EUR 1.87 ($2.33) up to a million.
+
+**HERE's terms, and what must stay true** (Platform Terms of 14 November 2026):
+- One request from a phone is one request to HERE, and its answer goes to that phone only (3.c.xi). Never share or keep the answers.
+- Never use HERE's answers to build, check, compare or improve our own traffic (`server/traffic`) or anyone else's, or in anything with AI (3.c.vi to x), nor
+  send them to Pusula Maps or anyone else (3.c.ix).
+- What HERE finds is never saved by the app. A saved address (recents, favourites, Home...) is the typed number with the street and position from our own maps,
+  marked "Approximate", and HERE is asked again on setting off to it: one more lookup (`HereSearch.keep`).
+- Credit HERE wherever it is shown (2.a, 8.a), and let people read HERE's End User Terms (3.b).
+- Keep the monthly totals for three years (6.a): the table `here_month` has them.
+
+**What is stored (privacy):** the month's total, and today's count for each subscriber under a code that changes every day and is deleted the next day. The
+place asked about is passed to HERE without anything about the phone, and is never kept or logged.
 
 ## Live trip sharing
 
@@ -43,8 +82,8 @@ started a trip has the second key that can change it. The random install ID is k
 Drivers report police, crashes, hazards and so on, and see what other Horizon drivers reported nearby. Both editions (GitHub
 and Play, free or Plus) use it. The code is in `reports.js`; the endpoints are in `worker.js`.
 
-- `POST /session` with `{"install": "<random id>", "want": "reports"}`: a 6-hour reports session, for anyone. No Mapbox token,
-  no Play check. It can't be used for TomTom, and a Plus session can't be used for reports.
+- `POST /session` with `{"install": "<random id>", "want": "reports"}`: a 6-hour reports session, for anyone, with
+  no Play check. It can't be used for HERE traffic, and a Plus session can't be used for reports.
 - `GET /reports?bbox=west,south,east,north` (header `X-Report-Session`): the reports in a box. Like the incidents, the box is
   moved to the 0.1 degree grid and the answer is kept 20 seconds, so many phones in one area cost one database lookup.
 - `POST /reports` with `{"type", "lat", "lon", "heading"?, "accuracy"?}`: a new report.
@@ -153,34 +192,20 @@ can be left out: reports still work.
 
 `node --test server/test/*.test.mjs` (Node 22 or later; it uses Node's own SQLite in place of D1).
 
-## Retiring Mapbox
-
-Once nearly everyone has the MapLibre version (Play Console › Statistics, by app version), remove the Mapbox secrets:
-```
-wrangler secret delete MAPBOX_USER
-wrangler secret delete MAPBOX_SECRET
-```
-then delete the `sk.` token at account.mapbox.com › Tokens. From then on, an old Mapbox version that asks is told to update,
-and the server never contacts Mapbox. `/health` shows `mapbox: not set`, which is expected.
-
 ## Setting it up (once)
 
 1. **Cloudflare**: make a free account at dash.cloudflare.com. Install Wrangler (`npm i -g wrangler`), then `wrangler login`.
-2. **Mapbox** (only while old Mapbox versions of the app are still in use): at account.mapbox.com › Tokens, create a new token with the secret scope `tokens:write` and the public
-   scopes `styles:read`, `styles:tiles`, `fonts:read`, `datasets:read`, `vision:read`. Copy it (it starts `sk.`).
-3. **TomTom**: your TomTom API key from developer.tomtom.com.
-4. **Google Play**: in Google Cloud, create a service account, download its JSON key, and in Play Console › Users and
+2. **HERE**: see **HERE live traffic** above. It can be added later.
+3. **Google Play**: in Google Cloud, create a service account, download its JSON key, and in Play Console › Users and
    permissions invite its email with "View financial data, orders and cancellation survey responses".
-5. **Secrets**: from this folder run each of these and paste the value when asked:
+4. **Secrets**: from this folder run each of these and paste the value when asked:
    ```
-   wrangler secret put MAPBOX_USER            # your Mapbox username
-   wrangler secret put MAPBOX_SECRET          # the sk. token from step 2
-   wrangler secret put TOMTOM_KEY             # step 3
    wrangler secret put SESSION_SECRET         # any long random text
-   wrangler secret put GOOGLE_SERVICE_ACCOUNT # the whole JSON file from step 4
+   wrangler secret put GOOGLE_SERVICE_ACCOUNT # the whole JSON file from step 3
    ```
-6. **Deploy**: `wrangler deploy`. It prints the server's address (like `https://horizon-maps-keys.<you>.workers.dev`).
-7. **Switch it on in the app**: put that address in `app/build.gradle.kts`, in the `play` flavour's `KEY_SERVER`.
+5. **Deploy**: `wrangler deploy`. It prints the server's address (like `https://horizon-maps-keys.<you>.workers.dev`).
+6. **Switch it on in the app**: put that address in `app/build.gradle.kts`, in the `play` flavour's `KEY_SERVER`.
+   For now only builds sent to Google Play's internal testing have it (`-PplusOn`); put it in for every build when Plus goes on sale.
 
 ## Play Console
 

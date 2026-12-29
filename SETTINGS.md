@@ -51,6 +51,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
   - On a head unit: *Auto* (the head unit's own night mode once it has switched, sun times until then), *Headlights* (follows the head unit's night mode when it switches with your lights), *Sun times* or *My times*.
   - Or always *Day*, *Night*, *Dusk* or *Dawn*.
 - **Night looks like dusk**: at night the map keeps the softer evening light instead of going fully dark.
+- **App colours** (Android 12 and later): Horizon's own colours, or System to match the cards and buttons to your wallpaper. The map keeps its own colours.
 - **Lights signal is reversed** (with *Headlights*): turn on if it says your lights are on when they're off.
 - **Night starts at** / **Day starts at** (with *My times*): on a 24-hour clock, for example 19:30 and 06:45.
 - **Dim the map in tunnels**.
@@ -142,6 +143,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 
 **Places on the map**
 - **Petrol stations**, **Chargers** and **Car parks**: clear icons that stay on while you drive, on every screen.
+- **Place icon size** (*Small*, *Normal* or *Large*): how big the icons for petrol, chargers, car parks, shops and other places are.
 
 **Saved places**
 - **Saved places on the map**: Home, Work, favourites and starred places; tap one to go there. **Saved places icons** sets their size.
@@ -257,7 +259,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 *Cameras, hazards, zones, reports*
 
 **Cameras**
-- **Speed cameras**: spoken and on-screen warnings. **How cameras warn you** picks chime and voice, voice only, chime only or the screen only, and **Camera pop-up** turns the banner on or off (the camera badge on the map shows either way).
+- **Speed cameras**: spoken and on-screen warnings. **How cameras warn you** picks chime and voice, voice only, chime only or the screen only, **Camera pop-up** turns the banner on or off (the camera badge on the map shows either way), and **Keep pop-up until past** keeps the banner on screen until you pass the camera instead of hiding it after a few seconds.
 - **Camera warning distance**: 500 m (0.3 miles) or 1 km (0.6 miles) before a camera, and a bit sooner at high speed. Covers your own cameras too.
 - **Off where they're banned**: switches off by itself in France, Germany and Switzerland, which don't allow camera warnings.
 - **My cameras and zones**: speed cameras and speed-check zones you add yourself, kept on this unit and never shared. Add one from the Report button as you pass it, or tap a spot on the map. For a zone, tap once where it starts and again where it ends. Here you can switch their warnings off, change or delete them, and save or load a copy. They follow **Off where they're banned** too.
@@ -304,13 +306,14 @@ Long pages open with their basics, and any setting you've changed. **More settin
 - **Voice channel**: if you hear the beeps but not the voice, choose *Media* (some head units don't play the navigation channel). If the voice shares the music's volume, try *Notification*, *Alarm* or *Ringtone*.
 - **Voice comes out of**: *Phone speaker* keeps directions on the phone while music plays over Bluetooth (not for Android Auto).
 - **Pause the music for the voice**: stops the music instead of lowering it.
+- **Lower the music for alerts**: off plays beeps and spoken alerts (such as speed cameras and speed limits) over your music without turning it down; spoken directions still lower it.
 - **Play the voice like the chimes**: turn on if the music is lowered for the beeps but not for the voice.
 
 ## Routes & vehicle
 *Vehicle, avoid, choosing, starting*
 
 **Vehicle**
-- **Vehicle**: car or lorry. For a lorry, routes avoid low bridges, weight limits and lorry bans for your **Height** (including the load), **Width**, **Length**, **Weight**, **Axle weight** and **Hazardous goods** (avoids tunnels and roads closed to hazardous loads).
+- **Vehicle**: car or lorry. For a lorry, routes avoid low bridges, weight limits and lorry bans for your **Height** (including the load), **Width**, **Length**, **Weight**, **Axle weight** and **Hazardous goods** (avoids tunnels and roads closed to hazardous loads). With Hazardous goods on, **Tunnel code (ADR)** (B, C, D or E) keeps online routes out of tunnels closed to that code.
 - **Top speed for arrival times**: routes are timed no faster than this, for vans, lorries or towing.
 - **Learn my usual pace**: times how long clear roads really take you, and after about half an hour of driving adjusts arrival times to match. It stays on this device, and turning it off forgets it.
 
@@ -356,7 +359,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 
 **My routes and GPX tracks**
 - **My routes**: routes you've saved. **When a saved route fits**: offer it first, or start on it straight away.
-- **GPX tracks**: import a .gpx file, show it on the map or drive it with spoken turns.
+- **GPX tracks**: import a .gpx file, show it on the map or drive it with spoken turns. Named waypoints in the file show as numbered stops.
 
 **Send places from your phone**
 - **Pair a phone**: the head unit (**This is the car**) makes a code, and you type it on your phone (**This is your phone**). Then *Send to car* on the phone's route screen sends a place to the car.
@@ -417,7 +420,7 @@ Long pages open with their basics, and any setting you've changed. **More settin
 - **Use car data** and **Speed, battery and position**: lets Android Auto pass on the car's own speed, battery level and position, if your car supports it. Without it, the app uses GPS and the battery % you set.
 
 **Card positions on the car screen**
-- **Turn card** (*Top left*, *Top right* or *By steering wheel*): top left unless you change it. *By steering wheel* mirrors the whole screen with left-hand drive, as in the app. With the cards on the right, on a touchscreen, the buttons beside them move to a strip on the left.
+- **Turn card** (*Top left*, *Top right* or *By steering wheel*): top left unless you change it. *By steering wheel* puts it on the driver's side: left with left-hand drive, right with right-hand drive. With the cards on the right, on a touchscreen, the buttons beside them move to a strip on the left.
 - **Trip card**, **Trip card in split screen** (a bar along the bottom or a column under the turn card), **Speedometer**, **Speedometer style on the car screen** (*Compact* is a small dark pill with the limit and your speed side by side).
 
 **Sizes on the car screen**

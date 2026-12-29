@@ -18,7 +18,7 @@ test("reports need a reports session, and a Plus session check refuses it", asyn
   assert.equal((await call("/reports?bbox=-1.5,50.8,-1.3,51.0")).status, 401);
   const s = await (await post("/session", { install: "abcdef0123456789abcdef", want: "reports" })).json();
   assert.ok(s.reports.startsWith("r:"));
-  assert.equal((await call("/tomtom/search/2/x", { headers: { "x-plus-session": s.reports } })).status, 401);
+  assert.equal((await call("/here/tile/11/1015/685", { headers: { "x-plus-session": s.reports } })).status, 401);
 });
 
 test("create, look up through the shared box, vote, and country rules", async () => {
@@ -74,4 +74,29 @@ test("the every-minute run does nothing while no other app is set up, and reads 
     await worker.scheduled({ cron: "*/15 * * * *" }, env, null);
     assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM reports WHERE source = 'pusula'").get().n, 0);
   } finally { globalThis.fetch = was; }
+});
+
+test("TomTom and Mapbox are gone: no way through, and an old version of the app is told to update", async () => {
+  assert.equal((await call("/tomtom/search/2/geocode/x.json")).status, 404);
+  const old = await post("/session", { install: "dddddddddddddddddddddd" });
+  assert.equal(old.status, 410); assert.match((await old.json()).error, /please update/);
+  const free = await post("/session", { install: "dddddddddddddddddddddd", map: "maplibre" });
+  assert.equal(free.status, 200); assert.deepEqual(await free.json(), { expiresIn: 3600, plus: false, checked: false });
+});
+
+test("a refusal from Google Play says why in one or two words, and nothing more", async () => {
+  const { privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const pem = "-----BEGIN PRIVATE KEY-----\n" + Buffer.from(await crypto.subtle.exportKey("pkcs8", privateKey)).toString("base64") + "\n-----END PRIVATE KEY-----";
+  const was = globalThis.fetch; let answer;
+  env.GOOGLE_SERVICE_ACCOUNT = JSON.stringify({ client_email: "someone@project.test", private_key: pem });
+  globalThis.fetch = async u => String(u).includes("oauth2") ? Response.json({ access_token: "t", expires_in: 3600 }) : answer();
+  const ask = () => post("/session", { install: "eeeeeeeeeeeeeeeeeeeeee", purchaseToken: "x", map: "maplibre" });
+  try {
+    answer = () => Response.json({ error: { code: 401, message: "someone@project.test may not", status: "UNAUTHENTICATED", errors: [{ reason: "permissionDenied", message: "secret" }], details: [{ reason: "has spaces in it" }] } }, { status: 401 });
+    let r = await ask(); assert.equal(r.status, 500); assert.deepEqual(await r.json(), { error: "Google Play check: HTTP 401 (permissionDenied, UNAUTHENTICATED)" });
+    answer = () => new Response("<html>", { status: 503 });
+    r = await ask(); assert.deepEqual(await r.json(), { error: "Google Play check: HTTP 503" });
+    answer = () => Response.json({ error: { code: 400, errors: [{ reason: "invalid" }] } }, { status: 400 });
+    r = await ask(); assert.equal(r.status, 200); assert.equal((await r.json()).plus, false);
+  } finally { globalThis.fetch = was; delete env.GOOGLE_SERVICE_ACCOUNT; }
 });

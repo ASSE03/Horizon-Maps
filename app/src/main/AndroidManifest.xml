@@ -72,6 +72,14 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
         </intent>
+        <!-- a head unit's own system apps: HERE's traffic may not be shown on one (HereDevice.kt) -->
+        <package android:name="com.syu.ms" />
+        <package android:name="com.syu.us" />
+        <package android:name="com.ts.MainUI" />
+        <package android:name="com.microntek.controlinfo" />
+        <package android:name="com.microntek.radio" />
+        <package android:name="com.teyes.music.widget" />
+        <package android:name="com.hzbhd.canbus" />
     </queries>
 
     <application

@@ -471,6 +471,8 @@ private fun MapStyleSection(prefs: Prefs, engine: NavEngine) {
             SFieldItem("Le jour commence à", prefs.s(PreferenceKeys.DAY_FROM, "07:00"), "Format 24 h, par exemple 06:45", placeholder = "07:00") { prefs.put(PreferenceKeys.DAY_FROM, it.trim()) }
         }
         SToggle(prefs, L.t("Dim the map in tunnels"), "tunneldim", true)
+        if (com.headunit.launcher.AppLook.canSystem) SChoice(L.t("App colours"), listOf("horizon" to "Horizon", "system" to L.t("System")), prefs.s(PreferenceKeys.APP_COLOURS, "horizon"),
+            L.t("System matches the cards and buttons to your wallpaper. The map keeps its own colours")) { prefs.put(PreferenceKeys.APP_COLOURS, it) }
     }
     SGroup(L.t("Colours and lettering")) {
         val shown = com.headunit.launcher.MapThemes.theme(prefs)
@@ -629,7 +631,17 @@ private fun TrafficFrom(prefs: Prefs, engine: NavEngine) {
 @Composable
 private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
     SGroup(L.t("Traffic")) {
-        SToggle(prefs, L.t("Live traffic"), "traffic", true)
+        // (Google Play: HERE's, with Plus, on phones and Android Auto. Elsewhere it says why it isn't there)
+        val here = com.headunit.launcher.HereTraffic; var plusOpen by remember { mutableStateOf(false) }
+        if (plusOpen) PlusDialog { plusOpen = false }
+        if (!here.offered) { if (BuildConfig.STORE != "play") SToggle(prefs, L.t("Live traffic"), "traffic", true) }
+        else {
+            val ctx = LocalContext.current
+            LaunchedEffect(Unit) { com.headunit.launcher.HereDevice.check(ctx, prefs) }
+            if (!com.headunit.launcher.HereDevice.allowed) SItem(L.t("Live traffic"), L.t("Not available on this device. Live traffic is only for phones and Android Auto"))
+            else if (!com.headunit.launcher.Plus.active) SItem(L.t("Live traffic"), here.status(prefs), onClick = { plusOpen = true }) { SButton("Plus", primary = true) { plusOpen = true } }
+            else SToggle(prefs, L.t("Live traffic"), "traffic", true, here.status(prefs).ifBlank { null })
+        }
         if (com.headunit.launcher.HorizonTraffic.offered) TrafficFrom(prefs, engine)
         SToggle(prefs, L.t("Only show traffic on your route while navigating"), "routetrafficonly", false, L.t("Off shows traffic on the roads around you too, as Google Maps does"))
         // (with our own traffic moving roads are always green: with no colour, a road is one we know nothing about)
@@ -654,6 +666,7 @@ private fun OnTheMapSection(prefs: Prefs, engine: NavEngine) {
         SToggle(prefs, L.t("Petrol stations"), PreferenceKeys.POI_FUEL, true)
         SToggle(prefs, L.t("Chargers"), PreferenceKeys.POI_EV, true)
         SToggle(prefs, L.t("Car parks"), PreferenceKeys.POI_PARK, false)
+        SChoice(L.t("Place icon size"), listOf("small" to L.t("Small"), "normal" to L.t("Normal"), "large" to L.t("Large")), prefs.s(PreferenceKeys.POI_SIZE, "normal"), def = "normal") { prefs.put(PreferenceKeys.POI_SIZE, it) }
     }
     SGroup(L.t("Saved places")) {
         SToggle(prefs, L.t("Saved places on the map"), PreferenceKeys.FAVS_ON_MAP, true, L.t("Home, Work, favourites and starred places. Tap one to go there"))
@@ -846,12 +859,14 @@ private fun VehicleGroup(prefs: Prefs, imperial: Boolean) {
         }
         SToggle(prefs, L.t("Learn my usual pace"), PreferenceKeys.LEARN_PACE, true, L.t("Arrival times adjust to how fast you usually drive. Kept on this device; turning it off forgets it"))
         if (lorry) {
-            SStep("Hauteur", "Chargement compris. Sert à vérifier les ponts bas", prefs, PreferenceKeys.LORRY_HEIGHT, 400, 200, 500, 5) { Vehicle.heightText(it, imperial) }
-            SStep("Largeur", "Sans les rétroviseurs", prefs, PreferenceKeys.LORRY_WIDTH, 255, 180, 300, 5) { String.format(java.util.Locale.US, "%.2f m", it / 100.0) }
-            SStep("Longueur", "Tracteur et remorque", prefs, PreferenceKeys.LORRY_LENGTH, 1650, 500, 2500, 50) { String.format(java.util.Locale.US, "%.1f m", it / 100.0) }
-            SStep("Poids", "En charge", prefs, PreferenceKeys.LORRY_WEIGHT, 440, 35, 600, 5) { tonnes(it) }
-            SStep("Poids par essieu", "Essieu le plus chargé", prefs, PreferenceKeys.LORRY_AXLE, 115, 50, 200, 5) { tonnes(it) }
-            SToggle(prefs, "Matières dangereuses", PreferenceKeys.LORRY_HAZMAT, false, "Évite les tunnels et routes interdits aux matières dangereuses")
+            SStep(L.t("Height"), L.t("Including the load. Low bridges are checked against this"), prefs, PreferenceKeys.LORRY_HEIGHT, 400, 200, 500, 5) { Vehicle.heightText(it, imperial) }
+            SStep(L.t("Width"), L.t("Without mirrors"), prefs, PreferenceKeys.LORRY_WIDTH, 255, 180, 300, 5) { String.format(java.util.Locale.US, "%.2f m", it / 100.0) }
+            SStep(L.t("Length"), L.t("Tractor and trailer"), prefs, PreferenceKeys.LORRY_LENGTH, 1650, 500, 2500, 50) { String.format(java.util.Locale.US, "%.1f m", it / 100.0) }
+            SStep(L.t("Weight"), L.t("Fully loaded"), prefs, PreferenceKeys.LORRY_WEIGHT, 440, 35, 600, 5) { tonnes(it) }
+            SStep(L.t("Axle weight"), L.t("Heaviest axle"), prefs, PreferenceKeys.LORRY_AXLE, 115, 50, 200, 5) { tonnes(it) }
+            SToggle(prefs, L.t("Hazardous goods"), PreferenceKeys.LORRY_HAZMAT, false, L.t("Avoids tunnels and roads closed to hazardous loads"))
+            if (prefs.b(PreferenceKeys.LORRY_HAZMAT, false)) SChoice(L.t("Tunnel code (ADR)"), listOf("any" to L.t("Any")) + Vehicle.ADR_CODES.map { it to it }, prefs.s(PreferenceKeys.LORRY_ADR, "any"),
+                L.t("The code on your transport papers. Online routes keep out of tunnels closed to it")) { prefs.put(PreferenceKeys.LORRY_ADR, it) }
         }
     }
 }
@@ -1071,6 +1086,7 @@ private fun AlertsSection(prefs: Prefs, engine: NavEngine) {
         if (prefs.b(PreferenceKeys.CAMERA_WARNINGS, true)) SChoice(L.t("Camera warning distance"), if (engine.imperial) listOf("normal" to "0.3 mi", "far" to "0.6 mi") else listOf("normal" to "500 m", "far" to "1 km"),
             prefs.s(PreferenceKeys.CAM_WARN, "normal"), L.t("How far before a speed camera you're warned. A bit sooner at high speed"), def = "normal") { prefs.put(PreferenceKeys.CAM_WARN, it) }
         if (prefs.b(PreferenceKeys.CAMERA_WARNINGS, true)) SToggle(prefs, L.t("Camera pop-up"), PreferenceKeys.CAM_POPUP, true, L.t("The banner on screen as you come up to one. The camera badge on the map shows either way"))
+        if (prefs.b(PreferenceKeys.CAMERA_WARNINGS, true) && prefs.b(PreferenceKeys.CAM_POPUP, true)) SToggle(prefs, L.t("Keep pop-up until past"), PreferenceKeys.CAM_POPUP_STAY, false, L.t("Keeps the camera banner on screen until you pass it, instead of hiding it after a few seconds"))
         if (prefs.b(PreferenceKeys.CAMERA_WARNINGS, true)) SToggle(prefs, L.t("Off where they're banned"), "cambanobey", true, L.t("France, Germany and Switzerland don't allow camera warnings, so they switch off there by themselves"))
         SToggle(prefs, L.t("Average speed checks"), "avgzones", true, L.t("Shows your average against the limit"), sign = "avg")
     }
@@ -1134,6 +1150,7 @@ private fun SoundSection(prefs: Prefs, engine: NavEngine) {
         if (android.os.Build.VERSION.SDK_INT >= 28 && !engine.isCar) SChoice(L.t("Voice comes out of"), listOf("auto" to L.t("Automatic"), "phone" to L.t("Phone speaker")), prefs.s(PreferenceKeys.VOICE_OUT, "auto"),
             L.t("Phone speaker keeps the directions and chimes on the phone while music plays over Bluetooth. Not for Android Auto, which uses the car's speakers"), def = "auto") { prefs.put(PreferenceKeys.VOICE_OUT, it) }
         SToggle(prefs, L.t("Pause the music for the voice"), PreferenceKeys.VOICE_PAUSES_MUSIC, false, L.t("Stops the music while the directions are spoken and carries on after, instead of just lowering it. For when lowering isn't enough: how far the music drops is up to your music app"))
+        SToggle(prefs, L.t("Lower the music for alerts"), PreferenceKeys.ALERT_DUCK, true, L.t("Off plays the beeps and spoken alerts (such as speed cameras and speed limits) over your music without turning it down. Spoken directions still lower the music"))
         SToggle(prefs, L.t("Play the voice like the chimes"), PreferenceKeys.VOICE_VIA_APP, false, L.t("Turn on if the music is lowered for the beeps but not for the spoken directions: some head units only lower it for sound the app plays itself"))
     }
 }
@@ -1204,9 +1221,9 @@ private fun PlacesSection(engine: NavEngine) {
             Column(ind) {
                 if (renaming == lp.label) {
                     var t by remember(lp.label) { mutableStateOf(lp.label) }
-                    SItem("Renommer ${lp.label}") {
-                        SField(t, { t = it.take(24) }, width = 220.dp)
-                        SButton("Enregistrer", primary = true) { pl.renameCustom(lp.label, t); renaming = null }
+                    SItem(L.t("Rename {0}", lp.label)) {
+                        SField(t, { t = it.take(com.headunit.launcher.PLACE_NAME_MAX) }, width = 220.dp)
+                        SButton(L.t("Save"), primary = true) { pl.renameCustom(lp.label, t); renaming = null }
                     }
                 } else Row(verticalAlignment = Alignment.CenterVertically) {
                     // the star: shown next to Home and Work (yellow) or not (grey)
@@ -1228,10 +1245,10 @@ private fun PlacesSection(engine: NavEngine) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for (g in groups) if (g != lp.group) SButton(g) { pl.setGroup(lp.label, g); grouping = null; openGroups = openGroups + g }
-                        SField(newName, { newName = it.take(24) }, placeholder = "Nouveau groupe", width = 180.dp)
-                        if (newName.isNotBlank()) SButton("Ajouter", primary = true) { pl.setGroup(lp.label, newName); openGroups = openGroups + newName.trim(); grouping = null }
-                        if (lp.group.isNotBlank()) SButton("Aucun groupe") { pl.setGroup(lp.label, ""); grouping = null }
-                        SButton("Annuler") { grouping = null }
+                        SField(newName, { newName = it.take(com.headunit.launcher.PLACE_NAME_MAX) }, placeholder = L.t("New group"), width = 180.dp)
+                        if (newName.isNotBlank()) SButton(L.t("Add"), primary = true) { pl.setGroup(lp.label, newName); openGroups = openGroups + newName.trim(); grouping = null }
+                        if (lp.group.isNotBlank()) SButton(L.t("No group")) { pl.setGroup(lp.label, ""); grouping = null }
+                        SButton(L.t("Cancel")) { grouping = null }
                     }
                 }
             }
@@ -1242,9 +1259,9 @@ private fun PlacesSection(engine: NavEngine) {
             val open = g in openGroups
             if (renamingGroup == g) {
                 var t by remember(g) { mutableStateOf(g) }
-                SItem("Renommer $g") {
-                    SField(t, { t = it.take(24) }, width = 220.dp)
-                    SButton("Enregistrer", primary = true) { pl.renameGroup(g, t); if (open) openGroups = openGroups - g + t.trim(); renamingGroup = null }
+                SItem(L.t("Rename {0}", g)) {
+                    SField(t, { t = it.take(com.headunit.launcher.PLACE_NAME_MAX) }, width = 220.dp)
+                    SButton(L.t("Save"), primary = true) { pl.renameGroup(g, t); if (open) openGroups = openGroups - g + t.trim(); renamingGroup = null }
                 }
             } else SItem((if (open) "▾ " else "▸ ") + g, if (inG.size == 1) "1 lieu" else "${inG.size} lieux",
                 onClick = { openGroups = if (open) openGroups - g else openGroups + g }) {
@@ -1256,7 +1273,7 @@ private fun PlacesSection(engine: NavEngine) {
         mine.forEachIndexed { i, lp -> if (lp.group.isBlank()) placeRow(i, lp, false) } }
         SItem(L.t("Add a place")) { SButton(L.t("Add"), primary = true) { adding = true } }
         SChoice(L.t("Import Google Maps into"), listOf("none" to L.t("Your places"), "google" to L.t("Google Maps folder"), "named" to L.t("A folder I name")), importInto) { importInto = it }
-        if (importInto == "named") SItem(L.t("New group")) { SField(importFolder, { importFolder = it.take(24) }, placeholder = L.t("New group"), width = 220.dp) }
+        if (importInto == "named") SItem(L.t("New group")) { SField(importFolder, { importFolder = it.take(com.headunit.launcher.PLACE_NAME_MAX) }, placeholder = L.t("New group"), width = 220.dp) }
         SItem(L.t("Import Google Maps"), L.t("Choose a Saved Places.json file from Google Takeout. The places go where you chose above")) {
             SButton(if (importingGoogle) L.t("Importing…") else L.t("Choose"), primary = true) {
                 if (!importingGoogle) {
@@ -1976,6 +1993,7 @@ private fun KeysSection(prefs: Prefs, engine: NavEngine) {
     }
     // (fork FR : pas de clé Met Office, la météo vient d'Open-Meteo)
     // Horizon Maps on Play: the keys are the app's own (Plus) or not needed (the free OpenStreetMap version), so there's nothing to paste
+    if (BuildConfig.STORE == "play" && !com.headunit.launcher.Plus.offered) return
     if (com.headunit.launcher.Plus.offered) {
         SGroup(L.t("Map accounts")) {
             SNote(if (com.headunit.launcher.Plus.active) L.t("Plus is on: there are no keys to add.")
@@ -2211,8 +2229,7 @@ private fun FeedbackDialog(engine: NavEngine, onClose: () -> Unit) {
                     }
                     val title = note.lineSequence().firstOrNull()?.take(80)?.ifBlank { null } ?: L.t("Report from Horizon Nav {0}", com.headunit.launcher.BuildConfig.VERSION_NAME)
                     // a link has a length limit, so a very long report is cut down (Copy always has all of it)
-                    val body = engine.feedbackReport(note).take(5000)
-                    val url = "https://github.com/${BuildConfig.UPDATE_REPO}/issues/new?title=" + android.net.Uri.encode(title) + "&body=" + android.net.Uri.encode(body)
+                    val url = com.headunit.launcher.ReportLink.url(title, engine.feedbackReport(note))
                     try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     catch (e: Exception) { engine.toast("Pas de navigateur sur cet appareil : utilisez Copier", 3500) }
                     onClose()
@@ -2266,7 +2283,7 @@ private fun LanguageRequestDialog(engine: NavEngine, onClose: () -> Unit) {
                         append("_Sent from Settings › Sound & voice › Request a language_")
                     }
                     val title = "Language request: " + want
-                    val url = "https://github.com/${BuildConfig.UPDATE_REPO}/issues/new?title=" + android.net.Uri.encode(title) + "&body=" + android.net.Uri.encode(body)
+                    val url = com.headunit.launcher.ReportLink.url(title, body)
                     try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     catch (e: Exception) { engine.toast("Aucun navigateur sur cet appareil : utilisez Copier", 3500) }
                     onClose()

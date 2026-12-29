@@ -5,6 +5,13 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Fichiers GPX : leurs points nommés deviennent des étapes numérotées (25 au plus).
+- Option pour garder la bulle d'un radar jusqu'à l'avoir passé (Réglages › Alertes › Radars).
+- Option pour ne pas baisser la musique pendant les alertes.
+- Icônes des lieux plus grandes, avec un réglage de taille.
+- Couleurs de l'appli assorties au fond d'écran (au choix).
+- Poids lourds : code tunnel ADR pour les matières dangereuses.
+- Limitation de vitesse dans la notification de navigation (pour les lanceurs).
 - Trajets planifiés : partir d'un autre endroit que là où vous êtes, programmer un départ, garder un trajet pour plus tard.
 - Bouchons et travaux annoncés deux fois (en avance puis juste avant), mesurés jusqu'à leur début, avec la longueur restante une fois dedans.
 - Distance affichée à côté du prochain stop, cédez-le-passage ou ralentisseur.
@@ -239,6 +246,13 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Recherche : routes à quelques kilomètres, numéro de rue avec un code postal ; l'arrivée enregistre l'endroit exact d'une adresse approximative.
+- Nom de la route lu sur la carte elle-même, le nom avant le numéro.
+- Dessin du rond-point avec la vraie sortie et les vraies routes ; « puis » seulement près du premier virage.
+- Panneaux de direction seulement de près ; passages piétons dessinés par-dessus l'itinéraire.
+- Trafic en direct aussi sur les itinéraires calculés avec les routes de l'appareil ; itinéraires hors ligne jusqu'aux lieux juste après une frontière.
+- Clavier seulement après avoir touché la barre de recherche ; noms de lieux enregistrés jusqu'à 60 lettres.
+- Vue satellite : noms plus lisibles. Pluie sans image figée de la carte derrière les gouttes.
 - Android Auto : textes, vitesse et chiffres plus grands, carte du virage complète, choix de l'itinéraire en carte en haut à gauche ; la carte n'est plus calculée quand une autre appli la couvre.
 - La vraie sortie du rond-point sur l'écran conducteur, la liste des virages et la notification.
 - Guidage par voies en ville et sur les sorties d'autoroute sans flèches, voies incluses dans les cartes téléchargées.

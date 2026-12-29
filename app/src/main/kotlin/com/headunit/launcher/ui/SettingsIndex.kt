@@ -12,8 +12,8 @@ internal val settingsIndex get() = (if (com.headunit.launcher.BuildConfig.STORE 
 /** Not in the GitHub edition (the media bar's song info needs notification access, which Play Protect blocks in apps installed from a file). */
 private val githubHidden = setOf("Bloquer la saisie en conduite")
 
-/** Not in the Google Play edition (no updater, no PayPal, no Android Auto workarounds). */
-private val playHidden = setOf("Find contacts in search", "Traffic from", "Not showing in Android Auto?", "Donate", "Check for updates", "Look for updates by itself")
+/** Not in the Google Play edition (no updater, no PayPal, no Android Auto workarounds, no TomTom key). */
+private val playHidden = setOf("API key", "Find contacts in search", "Traffic from", "Not showing in Android Auto?", "Donate", "Check for updates", "Look for updates by itself")
 
 /** Other words people look for a setting by: its American wording, whatever English is in use, and a few more. */
 internal fun settingWords(title: String): String = com.headunit.launcher.L.american(title) + " " + when (title) {
@@ -60,6 +60,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Lights signal is reversed", "Turn on if it says on with your lights off", "Day and night", 0),
     SettingRef("Night looks like dusk", "The softer evening light at night instead of fully dark", "Day and night", 0),
     SettingRef("Dim the map in tunnels", "", "Day and night", 0),
+    SettingRef("App colours", "System matches the cards and buttons to your wallpaper. The map keeps its own colours", "Day and night", 0),
     SettingRef("Colours", "Horizon, Twilight, Ember, Mono, High Contrast, Match my car, Custom", "Colours and lettering", 0),
     SettingRef("Car's lighting colour", "The map, mostly at night, takes a hint of it", "Colours and lettering", 0),
     SettingRef("How strong", "How much of the car's lighting colour the map takes", "Colours and lettering", 0),
@@ -129,6 +130,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Petrol stations", "Clear icons that stay on while you drive, on every screen", "Places on the map", 3),
     SettingRef("Chargers", "Clear icons that stay on while you drive, on every screen", "Places on the map", 3),
     SettingRef("Car parks", "Clear icons that stay on while you drive, on every screen", "Places on the map", 3),
+    SettingRef("Place icon size", "", "Places on the map", 3),
     SettingRef("Saved places on the map", "Home, Work, favourites and starred places. Tap one to go there", "Saved places", 3),
     SettingRef("Saved places icons", "", "Saved places", 3),
     SettingRef("What's here", "Holding on the map shows the road, limit and area", "Holding on the map", 3),
@@ -231,6 +233,7 @@ private val allSettingsIndex = listOf(
     SettingRef("Speed cameras", "", "Cameras", 7),
     SettingRef("Camera warning distance", "How far before a speed camera you're warned. A bit sooner at high speed", "Cameras", 7),
     SettingRef("Camera pop-up", "The banner on screen as you come up to one. The camera badge on the map shows either way", "Cameras", 7),
+    SettingRef("Keep pop-up until past", "Keeps the camera banner on screen until you pass it, instead of hiding it after a few seconds", "Cameras", 7),
     SettingRef("Warn me about these", "Your own speed cameras and speed-check zones, kept on this unit", "My cameras and zones", 7),
     SettingRef("Off where they're banned", "France, Germany and Switzerland don't allow camera warnings, so they switch off there by themselves", "Cameras", 7),
     SettingRef("Average speed checks", "Shows your average against the limit", "Cameras", 7),
@@ -268,9 +271,11 @@ private val allSettingsIndex = listOf(
     SettingRef("Voice channel", "If you hear the beeps but not the spoken directions", "Voice not working?", 8),
     SettingRef("Voice comes out of", "The phone speaker instead of Bluetooth", "Voice not working?", 8),
     SettingRef("Pause the music for the voice", "Stop the music while the directions are spoken, instead of lowering it", "Voice not working?", 8),
+    SettingRef("Lower the music for alerts", "Off plays the beeps and spoken alerts over your music without turning it down", "Voice not working?", 8),
     SettingRef("Play the voice like the chimes", "If the music is lowered for the beeps but not for the spoken directions", "Voice not working?", 8),
     SettingRef("Vehicle", "Car or lorry: routes for a lorry's height, width, length and weight", "Vehicle", 5),
     SettingRef("Hazardous goods", "Lorry routes that avoid roads closed to hazardous loads", "Vehicle", 5),
+    SettingRef("Tunnel code (ADR)", "The code on your transport papers. Online routes keep out of tunnels closed to it", "Vehicle", 5),
     SettingRef("Top speed for arrival times", "Routes are timed no faster than this: for vans, lorries or towing. Off uses normal road speeds", "Vehicle", 5),
     SettingRef("Learn my usual pace", "Arrival times adjust to how fast you usually drive. Kept on this device; turning it off forgets it", "Vehicle", 5),
     SettingRef("Height", "Including the load. Low bridges are checked against this", "Vehicle", 5),

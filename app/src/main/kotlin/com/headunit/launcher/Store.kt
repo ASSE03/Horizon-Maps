@@ -3,6 +3,9 @@ package com.headunit.launcher
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** The longest name for a saved place or a group; rows with less room shorten it with dots. */
+const val PLACE_NAME_MAX = 60
+
 /** A place you saved yourself under your own name ("Mum's", "Gym"). */
 /** [pinned]: shown in the row next to Home and Work (the star in Settings › Places & trips › Your places, GitHub bijindas). */
 class LabeledPlace(val label: String, val place: Place, val group: String = "", val pinned: Boolean = true)
@@ -35,10 +38,16 @@ class PlaceStore(private val prefs: Prefs) {
         prefs.put(key, a.toString())
     }
 
-    private fun same(a: Place, b: Place) = Geo.dist(a.pos, b.pos) < 60
+    // (two houses kept at the middle of the same street are two places: see HereSearch.keep)
+    private fun same(a: Place, b: Place): Boolean {
+        if (Geo.dist(a.pos, b.pos) >= 60) return false
+        val x = HereSearch.kept(a)?.substringBefore(','); val y = HereSearch.kept(b)?.substringBefore(',')
+        return x == null || y == null || x.equals(y, true)
+    }
 
     fun slot(name: String): Place? = readOne("place_$name")
-    fun setSlot(name: String, p: Place) = prefs.put("place_$name", enc(p).toString())
+    // (an address from HERE is never kept, here or below: the app's own place for it is, see HereSearch.keep)
+    fun setSlot(name: String, place: Place) { val p = HereSearch.keep(place) ?: return; prefs.put("place_$name", enc(p).toString()) }
 
 
     /** Your own labelled places, in the order you added them (shown as pills after Home and Work). */
@@ -58,8 +67,9 @@ class PlaceStore(private val prefs: Prefs) {
     }
 
     /** Saves [p] as [label]; a place already saved there (or a label already used) is replaced. */
-    fun addCustom(label: String, p: Place) {
-        val l = label.trim().take(24).ifBlank { p.name.take(24) }
+    fun addCustom(label: String, place: Place) {
+        val p = HereSearch.keep(place) ?: return
+        val l = label.trim().take(PLACE_NAME_MAX).ifBlank { p.name.take(PLACE_NAME_MAX) }
         // (a place saved again keeps the group it was in)
         val old = customs().firstOrNull { it.label.equals(l, true) || same(it.place, p) }
         writeCustoms(customs().filterNot { it.label.equals(l, true) || same(it.place, p) } + LabeledPlace(l, p, old?.group.orEmpty(), old?.pinned ?: true))
@@ -67,7 +77,7 @@ class PlaceStore(private val prefs: Prefs) {
 
     fun removeCustom(label: String) = writeCustoms(customs().filterNot { it.label == label })
     fun renameCustom(old: String, new: String) {
-        val n = new.trim().take(24); if (n.isBlank()) return
+        val n = new.trim().take(PLACE_NAME_MAX); if (n.isBlank()) return
         writeCustoms(customs().map { if (it.label == old) LabeledPlace(n, it.place, it.group, it.pinned) else it })
     }
 
@@ -75,13 +85,13 @@ class PlaceStore(private val prefs: Prefs) {
     fun groups(): List<String> = customs().map { it.group }.filter { it.isNotBlank() }.distinct()
     /** Puts the place [label] in [group] ("" for no group). */
     fun setGroup(label: String, group: String) =
-        writeCustoms(customs().map { if (it.label == label) LabeledPlace(it.label, it.place, group.trim().take(24), it.pinned) else it })
+        writeCustoms(customs().map { if (it.label == label) LabeledPlace(it.label, it.place, group.trim().take(PLACE_NAME_MAX), it.pinned) else it })
     /** Takes every place out of [group], keeping them all in Your places. */
     fun ungroup(group: String) =
         writeCustoms(customs().map { if (it.group == group) LabeledPlace(it.label, it.place, "", it.pinned) else it })
     /** Renames a group for every place in it. */
     fun renameGroup(old: String, new: String) {
-        val n = new.trim().take(24); if (n.isBlank()) return
+        val n = new.trim().take(PLACE_NAME_MAX); if (n.isBlank()) return
         writeCustoms(customs().map { if (it.group == old) LabeledPlace(it.label, it.place, n, it.pinned) else it })
     }
     fun moveCustom(label: String, by: Int) {
@@ -95,8 +105,9 @@ class PlaceStore(private val prefs: Prefs) {
     fun customAt(p: Place): LabeledPlace? = customs().firstOrNull { same(it.place, p) }
 
     fun favourites(): List<Place> = readList("places_fav")
-    fun isFavourite(p: Place) = favourites().any { same(it, p) }
-    fun toggleFavourite(p: Place): Boolean {
+    fun isFavourite(place: Place): Boolean { val p = HereSearch.keep(place) ?: return false; return favourites().any { same(it, p) } }
+    fun toggleFavourite(place: Place): Boolean {
+        val p = HereSearch.keep(place) ?: return false
         val cur = favourites()
         return if (cur.any { same(it, p) }) {
             writeList("places_fav", cur.filterNot { same(it, p) }); false
@@ -132,7 +143,7 @@ class PlaceStore(private val prefs: Prefs) {
         val list = customs().toMutableList()
         val favs = favourites()
         val slots = listOfNotNull(slot("home"), slot("work"))
-        val g = group.trim().take(24)
+        val g = group.trim().take(PLACE_NAME_MAX)
         var added = 0; var skipped = 0
         for (p in imported) {
             if (list.any { same(it.place, p) } || favs.any { same(it, p) } || slots.any { same(it, p) }) { skipped++; continue }
@@ -144,12 +155,12 @@ class PlaceStore(private val prefs: Prefs) {
     }
 
     private fun uniqueLabel(name: String, list: List<LabeledPlace>): String {
-        val base = name.trim().ifBlank { "Place" }.take(24)
+        val base = name.trim().ifBlank { "Place" }.take(PLACE_NAME_MAX)
         if (list.none { it.label.equals(base, true) }) return base
         var n = 2
         while (true) {
             val tail = " $n"
-            val l = base.take(24 - tail.length).trimEnd() + tail
+            val l = base.take(PLACE_NAME_MAX - tail.length).trimEnd() + tail
             if (list.none { it.label.equals(l, true) }) return l
             n++
         }
@@ -158,7 +169,7 @@ class PlaceStore(private val prefs: Prefs) {
     /** Moves the favourite [p] to Your places (not starred, so it leaves the row next to Home and Work), keeping its name. */
     fun moveFavouriteToPlaces(p: Place, group: String = "") {
         val list = customs().toMutableList()
-        if (list.none { same(it.place, p) }) list += LabeledPlace(uniqueLabel(p.name, list), p, group.trim().take(24), pinned = false)
+        if (list.none { same(it.place, p) }) list += LabeledPlace(uniqueLabel(p.name, list), p, group.trim().take(PLACE_NAME_MAX), pinned = false)
         writeCustoms(list)
         writeList("places_fav", favourites().filterNot { same(it, p) })
     }
@@ -167,7 +178,7 @@ class PlaceStore(private val prefs: Prefs) {
     fun moveAllFavouritesToPlaces(group: String): Int {
         val favs = favourites()
         val list = customs().toMutableList()
-        val g = group.trim().take(24)
+        val g = group.trim().take(PLACE_NAME_MAX)
         for (f in favs) if (list.none { same(it.place, f) }) list += LabeledPlace(uniqueLabel(f.name, list), f, g, pinned = false)
         writeCustoms(list)
         writeList("places_fav", emptyList())
@@ -178,10 +189,25 @@ class PlaceStore(private val prefs: Prefs) {
     fun renameFavourite(p: Place, name: String) {
         val n = name.trim().take(40)
         if (n.isEmpty()) return
-        writeList("places_fav", favourites().map { if (same(it, p)) it.copy(name = n) else it })
+        writeList("places_fav", favourites().map { if (!same(it, p)) it
+            // (the address stays under the new name, so it can still be looked up)
+            else it.copy(name = n, sub = HereSearch.kept(it)?.let { a -> a + ", " + L.t("Approximate") } ?: it.sub) })
     }
 
     fun recents(): List<Place> = readList("places_recent")
+
+    private fun keptAs(p: Place, k: Place) = p.pos == k.pos && HereSearch.kept(p).let { it != null && it.substringBefore(',').equals(HereSearch.kept(k)?.substringBefore(','), true) }
+    /** What the address [k] is saved as (Home, Work, one of Your places or a favourite) while only its street or postcode is known ([HereSearch.keep]); null when it isn't saved, or is exact. */
+    fun approxName(k: Place): String? = if (HereSearch.kept(k) == null) null
+        else if (slot("home")?.let { keptAs(it, k) } == true) L.t("Home") else if (slot("work")?.let { keptAs(it, k) } == true) L.t("Work")
+        else customs().firstOrNull { keptAs(it.place, k) }?.label ?: favourites().firstOrNull { keptAs(it, k) }?.name
+    /** Puts the saved address [k] at [at], the spot you stopped at, everywhere it is saved. */
+    fun setExact(k: Place, at: LL) {
+        fun fixed(p: Place) = if (keptAs(p, k)) HereSearch.exact(p, at) else p
+        for (s in listOf("home", "work")) slot(s)?.let { p -> if (keptAs(p, k)) setSlot(s, fixed(p)) }
+        writeCustoms(customs().map { LabeledPlace(it.label, fixed(it.place), it.group, it.pinned) })
+        for (l in listOf("places_fav", "places_recent", "places_seen")) writeList(l, readList(l).map { fixed(it) })
+    }
     /** Takes one place off the recent list (it's still remembered for searching without signal). */
     fun removeRecent(p: Place) = writeList("places_recent", recents().filterNot { same(it, p) })
     fun clearSlot(name: String) = prefs.put("place_$name", "")
@@ -189,7 +215,8 @@ class PlaceStore(private val prefs: Prefs) {
     fun clearFavourites() = prefs.put(PreferenceKeys.PLACES_FAVOURITES, "")
     /** Forgets recent destinations and the places remembered for searching without signal. */
     fun clearHistory() { prefs.put(PreferenceKeys.PLACES_RECENT, ""); prefs.put(PreferenceKeys.PLACES_SEEN, "") }
-    fun addRecent(p: Place) {
+    fun addRecent(place: Place) {
+        val p = HereSearch.keep(place) ?: return
         writeList("places_recent", (listOf(p) + recents().filterNot { same(it, p) }).take(8))
         // everywhere you have routed to is also kept for searching without signal
         writeList("places_seen", (listOf(p) + readList("places_seen").filterNot { same(it, p) }).take(600))

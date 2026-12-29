@@ -432,10 +432,10 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
         if (d != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val fav = engine.places.isFavourite(d)
             PanelChip(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, L.t("Favourite"), fav, tint = if (fav) Warn else null) {
-                engine.toast(if (engine.places.toggleFavourite(d)) L.t("Saved to favourites") else L.t("Removed from favourites"), 2000)
+                if (fav || engine.keepable(d)) engine.toast(if (engine.places.toggleFavourite(d)) L.t("Saved to favourites") else L.t("Removed from favourites"), 2000)
             }
-            PanelChip(Icons.Rounded.Home, L.t("Set as home"), false) { engine.places.setSlot("home", d); engine.toast(L.t("Home set to {0}", d.name), 2500) }
-            PanelChip(Icons.Rounded.Work, L.t("Set as work"), false) { engine.places.setSlot("work", d); engine.toast(L.t("Work set to {0}", d.name), 2500) }
+            PanelChip(Icons.Rounded.Home, L.t("Set as home"), false) { if (engine.keepable(d)) { engine.places.setSlot("home", d); engine.toast(L.t("Home set to {0}", d.name), 2500) } }
+            PanelChip(Icons.Rounded.Work, L.t("Set as work"), false) { if (engine.keepable(d)) { engine.places.setSlot("work", d); engine.toast(L.t("Work set to {0}", d.name), 2500) } }
             // Save route: the destination, the stops and the road picked, to plan again later (the star already saves the place)
             val rawRoutes = engine.prefs.s(PreferenceKeys.PLACES_ROUTES, "[]")
             val routeSaved = remember(rawRoutes, engine.active, engine.routes, engine.via) { engine.routeIsSaved() }
@@ -484,7 +484,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
         if (r.noToll) {
             val extra = Math.round((r.time - rs[fastest].time) / 60.0).toInt()
             Text(if (extra >= 1) L.t("No tolls · +{0} min", extra) else L.t("No tolls"), color = delayTint(0, c.surface), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else if (r.toll && rs.any { it.noToll }) Text(L.t("Tolls"), color = delayTint(1, c.surface), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        } else tollLine(engine.prefs, rs, r)?.let { Text(it, color = delayTint(1, c.surface), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         // roughly what this route costs in fuel (or charging), from Settings › Fuel (pc4096)
         if (mpg != null && ppl != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
             Icon(if (ev) Icons.Rounded.EvStation else Icons.Rounded.LocalGasStation, null, tint = c.sub, modifier = Modifier.size(13.dp))
@@ -758,8 +758,27 @@ internal fun ArrivalCard(engine: NavEngine, a: ArrivalInfo, modifier: Modifier =
                 Text("Partir", color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
+        // a saved address known only by its street or postcode: the spot you stopped at can be kept as its exact place
+        val spot = engine.exactSpot
+        spot?.let { s ->
+            val done = engine.exactSaved
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.tile).clickable(enabled = !done) { engine.saveExactSpot() }
+                    .then(if (car && !done) Modifier.carTap("arr-spot") { engine.saveExactSpot() } else Modifier)
+                    .padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (done) Icons.Rounded.Check else Icons.Rounded.MyLocation, null, tint = if (done) Good else c.accent, modifier = Modifier.size(26.dp))
+                Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
+                    Text(L.t(if (done) "Exact spot saved" else "Save this exact spot?"), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (done) s.name else s.name + " · " + L.t("Approximate"), color = c.sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!done) Text(L.t("Save"), color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         // the way you drove, kept as one of your routes (#321): named on the phone; on the car screen (no typing) with the name it suggests
-        engine.finishedDrive?.let { d ->
+        // (on a short car screen one or the other, so the card still fits)
+        if (!(compact && spot != null)) engine.finishedDrive?.let { d ->
             var naming by remember { mutableStateOf(false) }
             Row(
                 Modifier.clip(RoundedCornerShape(20.dp)).background(c.accent).clickable { if (car) engine.saveMyRoute(d.suggested) else naming = true }
@@ -789,8 +808,8 @@ internal fun ArrivalCard(engine: NavEngine, a: ArrivalInfo, modifier: Modifier =
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             a.place?.let { p ->
                 var fav by remember { mutableStateOf(engine.places.isFavourite(p)) }
-                Pill(if (fav) "Enregistré" else "Enregistrer le lieu", fav, { fav = engine.places.toggleFavourite(p) },
-                    if (car) Modifier.carTap("arr-save") { fav = engine.places.toggleFavourite(p) } else Modifier)
+                Pill(if (fav) L.t("Saved") else L.t("Save place"), fav, { if (fav || engine.keepable(p)) fav = engine.places.toggleFavourite(p) },
+                    if (car) Modifier.carTap("arr-save") { if (fav || engine.keepable(p)) fav = engine.places.toggleFavourite(p) } else Modifier)
             }
             // the way back to where this trip started (home, if it started there)
             if (engine.tripFrom != null && engine.prefs.b(PreferenceKeys.ROUTEBACK, true)) Pill("Itinéraire retour", false, { engine.routeBack() },
@@ -1401,14 +1420,31 @@ internal fun moneyCurrency(prefs: com.headunit.launcher.Prefs): java.util.Curren
     return try { java.util.Currency.getInstance(java.util.Locale.getDefault()) } catch (e: Exception) { java.util.Currency.getInstance("GBP") }
 }
 
+/**
+ * What a route's card says about its tolls: about what they cost, in euros, where that's known (Italy), else just "Tolls" when a
+ * toll-free route is offered next to it. Null: nothing to say. [costs] false leaves the money out.
+ */
+internal fun tollLine(prefs: com.headunit.launcher.Prefs, rs: List<com.headunit.launcher.Route>, r: com.headunit.launcher.Route, costs: Boolean = true): String? {
+    val cost = r.tollCost
+    if (costs && cost != null && cost.eur > 0.0) {
+        val eur = formatMoney(prefs, cost.eur, java.util.Currency.getInstance("EUR"))
+        return if (cost.part) L.t("Toll over {0}", eur) else L.t("Toll ≈ {0}", eur)
+    }
+    return if (r.toll && rs.any { it.noToll }) L.t("Tolls") else null
+}
+
 /** Currencies where a litre costs under 10 of the main unit, so the price box takes pence or cents (as it always has). */
 internal fun smallUnitPrices(c: java.util.Currency): Boolean = c.currencyCode in setOf("GBP", "EUR", "USD", "CHF", "AUD", "CAD", "NZD", "GIP", "IMP", "JEP")
 
-/** An amount of money in [moneyCurrency], written the phone's way ("£2.10", "₹225.40"). */
-internal fun formatMoney(prefs: com.headunit.launcher.Prefs, amount: Double): String {
-    val cur = moneyCurrency(prefs)
+/** An amount of money in [cur] (by default [moneyCurrency]), written the phone's way ("£2.10", "₹225.40"). */
+internal fun formatMoney(prefs: com.headunit.launcher.Prefs, amount: Double, cur: java.util.Currency = moneyCurrency(prefs)): String {
     val loc = if (cur.currencyCode == "GBP") java.util.Locale.UK else java.util.Locale.getDefault()
-    return java.text.NumberFormat.getCurrencyInstance(loc).apply { currency = cur }.format(amount)
+    // (the currency's own decimals: a phone set for yen would write euros without their cents)
+    val decimals = cur.defaultFractionDigits
+    return java.text.NumberFormat.getCurrencyInstance(loc).apply {
+        currency = cur
+        if (decimals >= 0) { minimumFractionDigits = decimals; maximumFractionDigits = decimals }
+    }.format(amount)
 }
 
 

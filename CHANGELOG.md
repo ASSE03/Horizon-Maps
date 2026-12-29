@@ -4,16 +4,57 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+### New
+- Tolls in Italy: the route cards now show about what the motorway tolls cost for a car, next to the fuel cost, so you can compare them with the route without tolls. Where only part of the toll is known, the card says "Toll over" that amount. The rates update by themselves, without a new version of the app (thanks to ToX82, #814)
+- Tunnel code for lorries: with Hazardous goods on, choose your load's ADR tunnel code (B to E) in Settings › Routes › Vehicle, and online routes keep out of tunnels closed to it (thanks to cornedewit-droid, #677)
+- Stops in GPX files: named waypoints saved in the file now show on the map as numbered stops, and on the track's card with how far along each is. Import a file again to get its stops (thanks to JoCarBin, #710)
+- App colours: choose System in Settings › Map style to match the app's cards and buttons to your wallpaper, on Android 12 and later (thanks to millienmax, #676)
+- Live traffic with Horizon Maps Plus (Google Play version): slow, queuing and closed roads show in colour around you and along your route, from HERE. It works on phones and Android Auto, not on car head units
+- House numbers with Horizon Maps Plus (Google Play version): when the free maps don't have a house number, pressing search finds it with HERE. It works on phones and Android Auto, not on car head units. A saved one is kept as the address with its road's place on the free maps, and the exact house is looked up again when you set off
+- Save the exact spot: when you arrive at a saved address the maps only know roughly (marked "Approximate"), the arrival card can save the spot where you stopped
+
+### Improved
+- Satellite view: street and town names are white with a thin dark edge, easier to read over the photos (thanks to domekrap, #778)
+- Google Play version: routes, search and maps no longer use TomTom, so there is no API key to add. The GitHub version keeps it
+- Search with a house number and a UK postcode, such as "12 SO17 1BJ": it finds the house where the maps have it, or the middle of the postcode
+
+### Fixed
+- Offline routes that stopped just before a town over a border: with both areas downloaded, the route now goes all the way there (thanks to toas-koas, #731, #792)
+- Roundabout pictures: the arrow points where your exit really is, and only roads that are there are drawn, on online routes too (thanks to desko1973, #803)
+- Searching for a road near you: roads a few kilometres away are found without adding the town, instead of only ones of the same name far away
+- Postcodes in search: a UK road no longer shows the postcode of the road next to it. Houses still show their own
+
+## 1.0.1517 — 29 Dec 2026
+
+### New
+- Music at full volume during alerts: turn off Settings › Sound & voice › Lower the music for alerts, and beeps and spoken alerts such as speed cameras play over your music without turning it down. Spoken directions still lower it (thanks to ahmaddxb, #788)
+- Camera pop-up until you're past: turn on Settings › Alerts › Cameras › Keep pop-up until past, and the speed camera banner stays until you pass the camera instead of going after a few seconds (thanks to ahmaddxb, #790)
+- For car launchers: the navigation notification now carries the speed limit too, so your launcher can show its own sign (thanks to iam-malc, #791)
+
 ### Improved
 - Route line: smoother close in on TomTom routes, without small zigzags on straight streets (thanks to CroniX-Business, #782)
 - Android Auto: the Report button is the same yellow triangle whichever side the cards are on (thanks to joebGer19, #784)
 - Your car on the map: zoomed in close, it now grows with the road instead of looking tiny in its lane (thanks to CroniX-Business, #779)
+- Dutch: clearer and more natural wording for directions, alerts and settings (thanks to mronion212, #805)
+- Check for updates: if it can't check because Offline mode is on, it now says so (thanks to nonoclub, #810)
+- Your places: names and groups can be up to 60 letters long instead of 24 (thanks to luis-knd, #804)
+- Places on the map: petrol stations, chargers and car parks have icons half as big again, and shops and other places a little bigger. Choose Small, Normal or Large in Settings › On the map › Place icon size (thanks to desko1973, #806, Inaccurate21, #813, and Dotancom, #794)
+- Pedestrian crossings on your route are drawn over the route line, so you can still see them as you come up to one (thanks to mronion212, #775)
+- STOP and Give Way signs and box junctions on your route show from about 800 m (half a mile) before them, like the speed limit signs, instead of all along the road ahead (thanks to desko1973, #799)
 
 ### Fixed
 - Long drives: turns, voice and the distance left no longer fall behind the map, by up to 300 m after 100 km on TomTom routes (thanks to joebGer19, #786)
 - Android Auto: the map no longer stays in day colours after dark when Android Auto itself has gone dark (thanks to joebGer19, #785)
 - 3D buildings: lorries and overhead signs no longer stand on motorways and main roads as if they were houses (thanks to CroniX-Business, #781)
 - 3D car and arrow: they keep their size when you move a tilted map by hand, instead of shrinking towards the top (thanks to CroniX-Business, #780)
+- Road name under your arrow: city streets that also have a road number (like Heron Road in Ottawa) show their name instead of just the number, and the name now shows without a route even with speed limits switched off or no signal (thanks to AdventurousLack7619 and mariogrc)
+- 3D car and arrow: no longer drawn too big when Map sharpness is below 100% (thanks to stingone, #812)
+- Rain on the map: the raindrops no longer tear up the route line while you drive (thanks to shoman94, #807)
+- Live traffic: a route that was planned from your downloaded map now gets live traffic once there's signal, instead of saying "No live traffic" for the whole trip (thanks to toas-koas, #776)
+- Problem reports: "Send on GitHub" no longer fails as too long, whatever language you write in (thanks to Dotancom, #794)
+- Keyboard: it no longer slides up by itself over your saved places, on the main screen or in Start from; it waits for a tap on the search box (thanks to desko1973, #800, #802)
+- Android Auto: with Turn card on By steering wheel, the cards are now on the driver's side, not the passenger's (thanks to joebGer19, #811)
+- Next turn on the turn card: set to When close, it only shows once you're near the first of the two turns, instead of the whole way there (thanks to desko1973, #809)
 
 ## 1.0.1512 — 28 Dec 2026
 
