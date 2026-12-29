@@ -3511,7 +3511,7 @@ class NavEngine(private val ctx: Context, val prefs: Prefs, val map: MapBinding)
             // the online results are shown straight away if the downloaded lists are still being searched; those are merged in after
             var local = kotlinx.coroutines.withTimeoutOrNull(500L) { localJob.await() }
             if (local == null) {
-                val first = postcodeFirst(pcJob, rankResults(q, near, net ?: emptyList(), emptyList()))
+                val first = postcodeFirst(pcJob, rankResults(q, near, net ?: emptyList(), emptyList()), q)
                 if (first.isNotEmpty()) results = first
                 local = localJob.await()
             }
