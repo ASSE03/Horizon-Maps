@@ -10,6 +10,17 @@ Sortie : radars_fr.json = {"date": "...", "sources": {...}, "r": [[lat, lon, dir
 """
 import csv, io, json, math, sys, time, urllib.parse, urllib.request
 
+T0 = time.time()
+# fork FR : le passage est coupé par GitHub au bout de 45 min. Chaque source a son temps maximum, pour que le fichier soit toujours
+# publié, même si un serveur Overpass ou Lufop répond très lentement (passages coupés du 28 au 30/12, sans rien publier)
+OSM_BUDGET = 12 * 60
+LUFOP_BUDGET = 22 * 60
+
+
+def elapsed():
+    return time.time() - T0
+
+
 UA = {"User-Agent": "HorizonNavFR-radars/1.0 (github.com/ASSE03/Horizon-Maps)"}
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
             "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
@@ -25,10 +36,11 @@ def get(url, data=None, timeout=200):
 def osm():
     q = '[out:json][timeout:180];area["ISO3166-1"="FR"][admin_level=2]->.fr;node(area.fr)["highway"="speed_camera"];out;'
     body = urllib.parse.urlencode({"data": q}).encode()
-    for attempt in range(3):
+    for attempt in range(2):
         for ep in OVERPASS:
+            if elapsed() > OSM_BUDGET: print("OSM : temps dépassé, abandon"); return [], "temps dépassé"
             try:
-                els = json.loads(get(ep, body))["elements"]
+                els = json.loads(get(ep, body, timeout=120))["elements"]
                 if len(els) > 1000:
                     print(f"OSM : {len(els)} radars par {ep}")
                     out = []
@@ -41,7 +53,7 @@ def osm():
                 print(f"OSM : {ep} n'a renvoyé que {len(els)} radars")
             except Exception as ex:
                 print(f"OSM : {ep} : {ex}")
-        time.sleep(60)
+        if elapsed() < OSM_BUDGET - 60: time.sleep(30)
     return [], "échec"
 
 
@@ -56,22 +68,26 @@ def lufop(refs):
     key = os.environ.get("LUFOP_KEY", "").strip()
     if not key: print("Lufop : pas de clé (secret LUFOP_KEY)"); return [], "pas de clé"
     seen = {}; calls = [0]; blocked = [False]
+    t_start = time.time()
 
     def ask(lat, lon, km):
         # quota du jour atteint (ou clé refusée) : plus aucune requête, chaque appel en trop compte quand même chez Lufop
         if blocked[0] or calls[0] >= 185: return None
+        if time.time() - t_start > LUFOP_BUDGET:
+            if not blocked[0]: print(f"Lufop : temps dépassé après {calls[0]} requêtes, le reste vient du cache")
+            blocked[0] = True; return None
         q = urllib.parse.urlencode({"key": key, "format": "json", "pays": "FR", "nbr": "200", "q": f"{lat:.4f},{lon:.4f}", "m": str(int(math.ceil(km * 10)))})
         for attempt in range(2):
             if calls[0] >= 185: return None
             calls[0] += 1   # chaque essai est une requête comptée sur le quota
             try:
                 time.sleep(6.5)
-                d = json.loads(get(f"{LUFOP}?{q}", timeout=60))
+                d = json.loads(get(f"{LUFOP}?{q}", timeout=30))
                 if d is None: return []
                 if isinstance(d, list): return d
                 print("Lufop : réponse", str(d)[:200]); blocked[0] = True; return None
             except Exception as ex:
-                print(f"Lufop : {ex}"); time.sleep(10)
+                print(f"Lufop : {ex}"); time.sleep(5)
         return None
 
     cur = {}

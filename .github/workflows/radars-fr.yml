@@ -15,7 +15,7 @@ jobs:
       - name: Construire radars_fr.json
         env:
           LUFOP_KEY: ${{ secrets.LUFOP_KEY }}
-        run: python3 tools/radars_fr.py
+        run: python3 -u tools/radars_fr.py
       - name: Publier dans la release « radars »
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
