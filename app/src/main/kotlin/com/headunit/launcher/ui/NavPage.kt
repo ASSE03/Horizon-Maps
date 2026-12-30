@@ -690,7 +690,7 @@ internal fun BoxScope.RoutePreview(engine: NavEngine) {
                 RoundBtn(Icons.Rounded.MoreHoriz, { openPart = if (openPart == "more") "" else "more" }, size = 42.dp, active = openPart == "more")
             }
         }
-        if (openPart == "more") { morePart(); forkDemoPart() }
+        if (openPart == "more") morePart()
     }
 }
 
