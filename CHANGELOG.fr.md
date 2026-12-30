@@ -5,6 +5,11 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 ## Non publié
 
 ### Nouveau
+- Votre trajet : une seule liste des étapes, avec le meilleur ordre et « Appliquer » ; message de partage avec l'heure d'arrivée.
+- Touchez un signalement sur la carte : toujours là, disparu, ou le masquer.
+- Touchez un panneau de travaux ou de route fermée pour voir jusqu'à quand.
+- Le côté de la rue où se trouve le numéro, annoncé à l'arrivée.
+- Nouvelles icônes de l'appli, de jour et de nuit.
 - Fichiers GPX : leurs points nommés deviennent des étapes numérotées (25 au plus).
 - Option pour garder la bulle d'un radar jusqu'à l'avoir passé (Réglages › Alertes › Radars).
 - Option pour ne pas baisser la musique pendant les alertes.
@@ -246,6 +251,11 @@ Ajoutez chaque changement visible dans l'appli sous **Non publié**, avant de pu
 - Rapport en un appui : Réglages › À propos et sauvegarde › Rapport envoie directement le rapport dans le dépôt GitHub, sans texte à écrire.
 
 ### Amélioré
+- Voies : se placer plus tôt sur les routes rapides, en tenant compte du virage suivant.
+- Choix de l'itinéraire, téléphone en portrait : départ et arrivée en haut, itinéraires côte à côte.
+- D'autres choix d'itinéraire sur les longs trajets calculés sur l'appareil ; passage des frontières par la route principale hors ligne.
+- Une limitation trop ancienne (autre route, autre sens) n'est plus gardée.
+- La carte du trajet dit « Pas de réseau », seulement sans connexion.
 - Recherche : routes à quelques kilomètres, numéro de rue avec un code postal ; l'arrivée enregistre l'endroit exact d'une adresse approximative.
 - Nom de la route lu sur la carte elle-même, le nom avant le numéro.
 - Dessin du rond-point avec la vraie sortie et les vraies routes ; « puis » seulement près du premier virage.

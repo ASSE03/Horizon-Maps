@@ -4,25 +4,53 @@ Everything that has changed in Horizon Nav, newest first. Each version lists wha
 
 ## Unreleased
 
+### Improved
+- Subscribing on a car head unit in the Google Play version: it now says first that live traffic and better address search don't work there, and why
+
+## 1.0.1546 — 30 Dec 2026
+
 ### New
 - Tolls in Italy: the route cards now show about what the motorway tolls cost for a car, next to the fuel cost, so you can compare them with the route without tolls. Where only part of the toll is known, the card says "Toll over" that amount. The rates update by themselves, without a new version of the app (thanks to ToX82, #814)
-- Tunnel code for lorries: with Hazardous goods on, choose your load's ADR tunnel code (B to E) in Settings › Routes › Vehicle, and online routes keep out of tunnels closed to it (thanks to cornedewit-droid, #677)
+- Tunnel code for lorries (GitHub version): with Hazardous goods on, choose your load's ADR tunnel code (B to E) in Settings › Routes › Vehicle, and online routes keep out of tunnels closed to it (thanks to cornedewit-droid, #677)
 - Stops in GPX files: named waypoints saved in the file now show on the map as numbered stops, and on the track's card with how far along each is. Import a file again to get its stops (thanks to JoCarBin, #710)
 - App colours: choose System in Settings › Map style to match the app's cards and buttons to your wallpaper, on Android 12 and later (thanks to millienmax, #676)
-- Live traffic with Horizon Maps Plus (Google Play version): slow, queuing and closed roads show in colour around you and along your route, from HERE. It works on phones and Android Auto, not on car head units
-- House numbers with Horizon Maps Plus (Google Play version): when the free maps don't have a house number, pressing search finds it with HERE. It works on phones and Android Auto, not on car head units. A saved one is kept as the address with its road's place on the free maps, and the exact house is looked up again when you set off
+- Live traffic with Horizon Plus (Google Play version): slow, queuing and closed roads show in colour around you and along your route, from HERE. Roadworks, closures and accidents come with it: roadworks and closures are on the map with or without a route, closed roads have a red and white line, and you get a warning before any on your route. It works on phones and Android Auto, not on car head units
+- When roads reopen with Horizon Plus (Google Play version): tap a closed road or roadworks sign on the map to see when it ends, where that's known, and how far away it is. On phones
+- House numbers with Horizon Plus (Google Play version): when the free maps don't have a house number, HERE finds it when you stop typing or press search. It works on phones and Android Auto, not on car head units. A saved one is kept as the address with its road's place on the free maps, and the exact house is looked up again when you set off
+- Tap a report on the map: see what it is, who it's from and how far away. Tell other drivers it's still there or gone, or hide one from an official traffic service, such as Spain's DGT, from your map and warnings. On phones and head units
 - Save the exact spot: when you arrive at a saved address the maps only know roughly (marked "Approximate"), the arrival card can save the spot where you stopped
+- Traffic wherever you look with Horizon Plus (Google Play version): drag the map to another town and its traffic shows after a second. Zoom in close for the smaller roads. On phones and Android Auto
+- Live traffic in arrival times with Horizon Plus (Google Play version): slow traffic ahead on your route is added to the time left, on phones and Android Auto
+- Faster routes with Horizon Plus (Google Play version): when traffic on your route is holding you up, the app looks for a quicker way round and offers it if it saves three minutes or more. The routes you choose from before setting off show their times with traffic too. On phones and Android Auto
+- Your trip: the start, your stops and the destination are now in one list. Drag stops into place, turn one into the destination, or tap Best order for the quickest way round them all. You see the new times first, and nothing changes until you tap Apply route (thanks to mronion212, #855)
 
 ### Improved
+- Route choice on phones held upright: the start and destination are at the top and the routes side by side, so much more of the map shows
+- Setup in the Google Play version: Horizon Plus opens inside the setup card, instead of filling the screen
+- Your places: the saved list shows how long the drive takes, in the traffic's colour where that's known, instead of only how far it is
+- App icon: a tidier map behind the arrow, in the day and night icons
+- Arrival times on long trips: routes planned on your device now allow for the usual traffic over the whole drive, not just at the time you set off
+- Home and Work in the Google Play version: they show how long the drive takes instead of how far it is, once the roads there are on your device
 - Satellite view: street and town names are white with a thin dark edge, easier to read over the photos (thanks to domekrap, #778)
 - Google Play version: routes, search and maps no longer use TomTom, so there is no API key to add. The GitHub version keeps it
+- Long trips: routes planned on your device now come with other ways to choose from on trips over 150 km (93 miles) too
+- Trip card: "No live traffic" is gone. It now says "No signal" instead, and only when there's no internet connection
 - Search with a house number and a UK postcode, such as "12 SO17 1BJ": it finds the house where the maps have it, or the middle of the postcode
+- Sharing your trip with Horizon Plus (Google Play version): the message now says when you'll arrive as well as giving the link, and you can choose to add where you're going (thanks to mronion212, #854)
+- Android Auto: with no route, the search folds to a round button while you drive and comes back when you park. Turn it off in Settings › Android Auto › Small search button while driving (thanks to mronion212, #843)
+- Android Auto: long road names on the turn card carry on to a second line instead of being cut off (thanks to mronion212, #843)
+- Lanes: on fast roads the route line moves into your lane earlier, and where several lanes are right for your turn it picks the one that suits the turn after it (thanks to mronion212, #846)
 
 ### Fixed
+- Arriving: "Your destination is on the left" or "on the right" is said for house addresses too, instead of only "You have arrived" (thanks to banditelvis721)
+- Speed limit sign: with no signal to look up the next road, the last road's limit no longer stays up for miles (thanks to banditelvis721)
+- Offline routes over a border: with both areas downloaded, the route now takes the main road across instead of a mountain track
+- Average speed checks that didn't show: they now come with the app's own list for the whole world, so they show without signal and no longer depend on a busy map server (thanks to RichRatsch, #820)
 - Offline routes that stopped just before a town over a border: with both areas downloaded, the route now goes all the way there (thanks to toas-koas, #731, #792)
 - Roundabout pictures: the arrow points where your exit really is, and only roads that are there are drawn, on online routes too (thanks to desko1973, #803)
 - Searching for a road near you: roads a few kilometres away are found without adding the town, instead of only ones of the same name far away
 - Postcodes in search: a UK road no longer shows the postcode of the road next to it. Houses still show their own
+- Lanes: with two junctions close together, the lanes shown for your turn are no longer taken from the next junction (thanks to mronion212, #846)
 
 ## 1.0.1517 — 29 Dec 2026
 

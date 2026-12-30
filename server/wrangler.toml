@@ -30,14 +30,14 @@ TRIP_SITE = "https://trip.hrznmaps.com"
 # the change here too, or the next deploy puts these values back.
 HERE_TRAFFIC = "on"
 # The most map squares from HERE in a calendar month (UTC), everyone together. Then the traffic stops until the next month. (30,000 are free.)
-HERE_MONTH_CAP = "500000"
-# The most squares for one subscriber in a day (UTC). One look at the map is about 3 to 5.
-HERE_DAY_LIMIT = "750"
+HERE_MONTH_CAP = "1500000"
+# The most squares for one subscription in a day (UTC), all its devices together. The app asks for at most about 130 an hour of driving.
+HERE_DAY_LIMIT = "1500"
 # HERE's traffic along a route as a list, for arrival times later. The app doesn't use it yet, and it costs far more: leave it off.
 HERE_ROUTES = "off"
 HERE_ROUTES_MONTH_CAP = "4500"
 HERE_ROUTES_DAY_LIMIT = "60"
-# House numbers from HERE when our own search files haven't got one (Plus, only when search is pressed). 30,000 a month are free, so at this
+# House numbers from HERE when our own search files haven't got one (Plus, when search is pressed or you stop typing for a moment). 30,000 a month are free, so at this
 # cap it costs nothing.
 HERE_SEARCH = "on"
 HERE_SEARCH_MONTH_CAP = "30000"

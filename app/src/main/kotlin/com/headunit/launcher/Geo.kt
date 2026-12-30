@@ -42,7 +42,8 @@ private val HOUSE_NUMBER_STREET = Regex("^\\d+[a-z]?(?:[-/]\\d+[a-z]?)?\\s+\\p{L
 
 /** A live incident. [mag]: how much it holds traffic up, 0 unknown, 1 minor, 2 moderate, 3 major (TomTom's magnitude / Mapbox's impact). */
 /** [ends]: [pts] are only its two ends, with no line between. [way]: for a single point, which way it is for (degrees), or -1. */
-class Incident(val id: String, val cat: String, val text: String, val delaySec: Int, val pts: List<LL>, val mag: Int = 0, val ends: Boolean = false, val way: Int = -1)
+class Incident(val id: String, val cat: String, val text: String, val delaySec: Int, val pts: List<LL>, val mag: Int = 0, val ends: Boolean = false, val way: Int = -1,
+    /** When it is over, in seconds (0: not said). */ val until: Long = 0L)
 class Lane(val dirs: List<String>, val follow: String?)
 class LaneSec(val off: Double, val end: Double, val lanes: List<Lane>)
 
@@ -81,6 +82,13 @@ class Route(
     @Volatile var from: String = ""
     /** Planned from the device's own roads, with no live traffic in it: the trip card says so. (False once fresh traffic is copied on.) */
     @Volatile var noLive: Boolean = false
+    /** On the route choice, with live traffic: what it takes now ([nowTime], 0: not known) and how much of that is delay. */
+    @Volatile var nowTime = 0.0
+    @Volatile var nowDelay = 0.0
+    val shownTime: Double get() = if (nowTime > 0) nowTime else time
+    val shownDelay: Double get() = if (nowTime > 0) nowDelay else delay
+    /** HERE's live traffic on it (Plus), for the time left; null: none. In memory only, and never learnt from. */
+    @Volatile var live: RouteLive? = null
     /** One of your own saved routes (Settings › Places & trips › My routes, #321): its name ("" for a normal route), its id, and the
      *  points along it the route goes through. */
     @Volatile var mine: String = ""
@@ -121,7 +129,35 @@ class Route(
 class LimitSec(val off: Double, val end: Double, val ms: Double)
 
 /** A stretch of route [off]..[end] metres from the start that is slowed by [secs] seconds. */
-class DelaySeg(val off: Double, val end: Double, val secs: Double)
+/** [jam]: how much of [secs] is on roads that are slow just now, so shown in amber or red. The rest is a clear road that is simply slower than thought: it counts in the time, but isn't called traffic. */
+class DelaySeg(val off: Double, val end: Double, val secs: Double, val jam: Double = secs)
+
+/**
+ * Live traffic on a route: what it adds ([delays]) and the stretches it knows about ([cover], [share] of the route's length). It is how the roads are
+ * now, and a jam hours away will have gone by the time you get there: so it counts in full for the next three quarters of an hour, then less and less, and not at
+ * all from three hours on, where the usual traffic is the better guess. [pace]: the route's seconds for each metre (0: everything counts in full).
+ */
+class RouteLive(val delays: Array<DelaySeg>, val cover: Array<DelaySeg>, val share: Double, val pace: Double = 0.0) {
+    /** How much what is [metres] ahead counts, 0 to 1. */
+    fun trust(metres: Double): Double = if (pace <= 0) 1.0 else ((GONE - metres * pace) / (GONE - FULL)).coerceIn(0.0, 1.0)
+    /** The seconds still to lose from [p] metres along; [jam]: only those in slow traffic. */
+    fun late(p: Double, jam: Boolean = false): Double { var s = 0.0; for (d in delays) if (d.end > p) { val a = max(p, d.off); s += (if (jam) d.jam else d.secs) * ((d.end - a) / max(1.0, d.end - d.off)) * trust((a + d.end) / 2 - p) }; return s }
+    /** The metres it knows about from [p] on, those far ahead counting for less. */
+    fun known(p: Double): Double {
+        var s = 0.0
+        for (d in cover) { var a = max(p, d.off); while (a < d.end) { val b = min(d.end, a + 5000.0); s += (b - a) * trust((a + b) / 2 - p); a = b } }
+        return s
+    }
+    /** The delays in slow traffic as they count from [p] metres along. */
+    fun counted(p: Double): Array<DelaySeg> = Array(delays.size) { i -> delays[i].let { DelaySeg(it.off, it.end, it.jam * trust(max(0.0, (it.off + it.end) / 2 - p))) } }
+    /**
+     * What to add to the time left from [p] on. [time], [len]: the whole route's own; [usual]: how much of an allowance for the usual traffic that has in
+     * it (1.15 is 15% more), which comes off where the real traffic is known.
+     */
+    fun change(p: Double, time: Double, len: Double, usual: Double): Double =
+        late(p) - if (usual > 1.0 && len > 0) time * (known(p) / len) * (1.0 - 1.0 / usual) else 0.0
+    private companion object { const val FULL = 45 * 60.0; const val GONE = 180 * 60.0 }
+}
 
 object Geo {
     fun rad(d: Double) = d * PI / 180.0
@@ -337,7 +373,7 @@ object TomTomRest {
     })
 
     private fun get(url0: String, connectMs: Int = 15000, readMs: Int = 25000): String =
-        // Horizon Maps Plus: through the key server, which adds the real key
+        // Horizon Plus: through the key server, which adds the real key
         Http.text(url0, connectMs = connectMs, readMs = readMs, what = "TomTom", errors = { code, text -> httpError(code, text) })
 
     private fun parsePlaces(arr: JSONArray, q: String, out: MutableList<Place>) {
@@ -370,6 +406,7 @@ object TomTomRest {
                 if (!onStreet || ep.optString("type") == "main") { at = LL(la, lo); onStreet = true }
                 if (ep.optString("type") == "main") break
             }
+            if (onStreet) ArrivalSide.note(at, LL(pos.getDouble("lat"), pos.getDouble("lon")))
             val p = Place(name, sub, at, poi?.optString("url").orEmpty(), onStreet)
             if (out.none { it.name == p.name && Geo.dist(it.pos, p.pos) < 60 }) out += p
         }

@@ -1,13 +1,13 @@
-// HERE live traffic and house numbers for Horizon Maps Plus (Google Play, phones and Android Auto only). Off until it is switched on; see README.md.
+// HERE live traffic and house numbers for Horizon Plus (Google Play, phones and Android Auto only). Off until it is switched on; see README.md.
 //
 // GET  /here/tile/<z>/<x>/<y>   (header X-Plus-Session)   one square of the map with its traffic lines, as a vector tile
-//                               (layer traffic_flow: kind, congestion, speed in km/h). Switched on with HERE_TRAFFIC.
+//                               (layer traffic_flow: kind, congestion, speed in km/h; layer traffic_incidents: roadworks, closures...). Switched on with HERE_TRAFFIC.
 // POST /here/flow               the roads round the car or along a route as a list, with their normal speeds too. Dearer, and not used by the
 //                               app: kept for arrival times later, with a switch of its own, HERE_ROUTES. Positions in 100 000ths of a degree:
 //   { "circle": [lat, lon], "r": metres }   or   { "line": [lat, lon, lat, lon, ...], "r": metres }
-// POST /here/find               one house number our own search files haven't got, when search is pressed (never as you type). Switched on with
+// POST /here/find               one house number our own search files haven't got, when search is pressed or you stop typing for a moment (never for each letter). Switched on with
 //                               HERE_SEARCH: { "q": what was typed, "at": [lat, lon] in 100ths of a degree (about 1 km), "cc": "GBR", "lang": "en" }
-// The answers are HERE's own, passed straight on. A square is 6 km across or more in Britain, so its address says only roughly where; a route or
+// The answers are HERE's own, passed straight on. A square is 3 km across or more in Britain, so its address says only roughly where; a route or
 // a circle is in the body, never in the address.
 //
 // HERE's terms, and what keeps to them here:
@@ -16,8 +16,8 @@
 // - the key never leaves this server, and nothing HERE says when it refuses is passed on or logged
 // Kept in D1: how many requests this month in all, and today's count for each subscriber under a code that changes every day.
 
-const TILE = "https://traffic.vector.hereapi.com/v2/traffictiles/flow/mc";
-export const ZOOM = [7, 12];              // the squares that may be asked for: closer in, the app stretches the last one (fewer requests)
+const TILE = "https://traffic.vector.hereapi.com/v2/traffictiles/traffic/mc";   // (the flow of traffic, and roadworks, closures and accidents: one request for both)
+export const ZOOM = [7, 13];              // the squares that may be asked for: many main roads are only in the ones from 13 on
 const FLOW = "https://data.traffic.hereapi.com/v7/flow";
 const FIND = "https://geocode.search.hereapi.com/v1/geocode";
 const WAIT = 12000;                       // ms before giving up on HERE

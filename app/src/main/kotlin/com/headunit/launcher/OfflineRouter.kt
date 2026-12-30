@@ -313,6 +313,8 @@ object OfflineRouter {
             m.put("tile_dir", d.absolutePath)
             j.optJSONObject("loki")?.put("use_connectivity", false)
         }
+        // (the times between every two stops, for the best order: allowed on longer trips than its usual 400 km)
+        j.optJSONObject("service_limits")?.let { l -> for (k in listOf("auto", "truck")) l.optJSONObject(k)?.let { if (it.optDouble("max_matrix_distance", 0.0) < 1_500_000.0) it.put("max_matrix_distance", 1_500_000.0) } }
         m.remove("timezone")
         // a big pack (all of England is 3.8 GB) mustn't be allowed to fill the phone's memory while it plans a longer route
         if (m.optLong("max_cache_size", 1L shl 30) > (192L shl 20)) m.put("max_cache_size", 192L shl 20)
@@ -848,6 +850,16 @@ object OfflineRouter {
     /** Settings › Routes › Arrive on your side of the road. */
     @Volatile var curbSide = true
     @Volatile var exclude: List<List<LL>> = emptyList()
+    /** More of them, for one route only: see [round]. */
+    private var alsoExclude: List<List<LL>> = emptyList()
+
+    /** The best route that keeps out of [rings] as well (from the small road files with [pieces]). Null when there is none. Blocking. */
+    @Synchronized
+    fun round(ctx: Context, from: LL, to: LL, headingDeg: Double, rings: List<List<LL>>, pieces: Boolean): Route? {
+        alsoExclude = rings
+        return try { (if (pieces) pieceRoutes(ctx, from, to, emptyList(), headingDeg) else routes(ctx, from, to, emptyList(), headingDeg)).firstOrNull() } catch (e: Exception) { null }
+        finally { alsoExclude = emptyList() }
+    }
 
     /**
      * The last route stopped short of the destination: the destination is outside every downloaded area, so the route only goes
@@ -869,6 +881,36 @@ object OfflineRouter {
         endsShort = false
         val d = RoadPieces.folder(ctx, listOf(from) + via + to) ?: throw IllegalStateException(L.t("No offline route"))
         return guarded { routesIn(d, from, to, via, headingDeg, others) }
+    }
+
+    /**
+     * The driving time in seconds from each of [pts] to each other one, from the roads on the device (a downloaded area with all of them, else the
+     * small road files), with your vehicle and what you avoid; infinite where there's no way. Null when they aren't here. Blocking.
+     */
+    @Synchronized
+    fun times(ctx: Context, pts: List<LL>): Array<DoubleArray>? {
+        val area = areaFor(ctx, *pts.toTypedArray())
+        val pd = (if (area != null) packDir(ctx, area) else if (installed(ctx) && installedIds(ctx).isEmpty()) dir(ctx) else RoadPieces.folder(ctx, pts)) ?: return null
+        val locs = org.json.JSONArray(); for (p in pts) locs.put(JSONObject().put("lat", p.lat).put("lon", p.lon))
+        val req = JSONObject().put("sources", locs).put("targets", locs).put("units", "kilometers")
+        Vehicle.valhalla(req)
+        fun ask() = try { timesOf(JSONObject(engine(pd).matrixRaw(req.toString())), pts.size) } catch (e: OutOfMemoryError) { closeEngine(); null } catch (e: Exception) { lastError = "times: " + e.message.orEmpty().take(150); null }
+        // (keeping off tolls or ferries altogether can leave a place with no way to it)
+        val strict = ask()
+        return if (strict != null && (1 until pts.size).all { strict[it - 1][it].isFinite() } || !Vehicle.loosen(req)) strict else ask() ?: strict
+    }
+
+    /** The engine's answer, in either of the two shapes it comes in. */
+    internal fun timesOf(o: JSONObject, n: Int): Array<DoubleArray>? {
+        val out = Array(n) { i -> DoubleArray(n) { j -> if (i == j) 0.0 else Double.POSITIVE_INFINITY } }
+        val short = o.optJSONObject("sources_to_targets")?.optJSONArray("durations")
+        val long = o.optJSONArray("sources_to_targets")
+        if (short == null && long == null) return null
+        for (i in 0 until n) for (j in 0 until n) if (i != j) {
+            val s = if (short != null) short.optJSONArray(i)?.optDouble(j, -1.0) else long?.optJSONArray(i)?.optJSONObject(j)?.optDouble("time", -1.0)
+            if (s != null && s >= 0.0) out[i][j] = s
+        }
+        return out
     }
 
     private fun guarded(plan: () -> List<Route>): List<Route> {
@@ -958,6 +1000,7 @@ object OfflineRouter {
     private fun acrossTwo(ctx: Context, a: String, b: String, from: LL, to: LL, headingDeg: Double): Route {
         val da = packDir(ctx, a); val db = packDir(ctx, b)
         val ba = bounds(ctx, a); val bb = bounds(ctx, b)
+        try { overBorder(da, db, ba, bb, from, to, headingDeg)?.let { return it } } catch (e: Exception) { }
         fun inBox(x: DoubleArray?, p: LL) = x != null && p.lat >= x[0] && p.lat <= x[2] && p.lon >= x[1] && p.lon <= x[3]
         // along the straight line: the last point still inside [a]'s box, and the first inside [b]'s (the border is between)
         var tExit = 1.0; var tEntry = 0.0
@@ -987,6 +1030,42 @@ object OfflineRouter {
         }
         throw IllegalStateException("Impossible de relier vos deux cartes hors ligne à leur frontière. Mettez-les toutes les deux à jour")
     }
+
+    /**
+     * [acrossTwo] by the best main road over the border. It used to aim straight at the destination and cross wherever that came out: from Andorra to
+     * Barcelona, over the mountain on farm tracks (4 h 44 min, where the main road takes 2 h 41). Null when none is found, and the old way is used.
+     */
+    private fun overBorder(da: File, db: File, ba: DoubleArray?, bb: DoubleArray?, from: LL, to: LL, headingDeg: Double): Route? {
+        if (ba == null || bb == null) return null
+        // (each look for a road is a tiny question, but a trip each way is not: a slow head unit stops after about 12 seconds, with the best so far)
+        val stopAt = android.os.SystemClock.elapsedRealtime() + 12_000L
+        fun late() = android.os.SystemClock.elapsedRealtime() > stopAt
+        val at = Border.crossings(Border.aims(ba, bb, from, to), from, to) { first, p, cls -> if (late()) null else roadBy(if (first) da else db, p, cls) }
+        var best: Route? = null
+        for (p in at) {
+            if (best != null && late()) break
+            val ra = try { routeIn(da, from, p, emptyList(), headingDeg) } catch (e: Exception) { continue }
+            // (a little further back when the second area doesn't have the road just there)
+            for (back in doubleArrayOf(0.0, 500.0, 1500.0, 4000.0)) {
+                val cut = ra.cum.last() - back
+                if (cut <= 0.0) break
+                val (pt, idx) = pointOn(ra, cut)
+                val rb = try { routeIn(db, pt, to, emptyList(), -1.0) } catch (e: Exception) { null } ?: continue
+                if (Geo.dist(rb.pts.first(), pt) > 60.0) continue
+                val r = join(ra, cut, pt, idx, rb)
+                if (best == null || r.time < best.time) best = r
+                break
+            }
+        }
+        return best
+    }
+
+    /** The place nearest to [p] on a road of class [cls] or bigger, in the area in folder [pd]. */
+    private fun roadBy(pd: File, p: LL, cls: String): LL? = try {
+        val l = JSONObject().put("lat", p.lat).put("lon", p.lon).put("search_filter", JSONObject().put("min_road_class", cls))
+        val req = JSONObject().put("locations", org.json.JSONArray().put(l).put(l)); Vehicle.valhalla(req)
+        JSONObject(engine(pd).routeRaw(req.toString())).optJSONObject("trip")?.optJSONArray("legs")?.optJSONObject(0)?.optString("shape")?.let { decode6(it).firstOrNull() }
+    } catch (e: Exception) { null }
 
     /**
      * Route towards a destination outside downloaded coverage, but stop at a routable point inside the
@@ -1114,7 +1193,7 @@ object OfflineRouter {
     /** Another way that takes [other] seconds is worth offering next to one of [best]: not one that's far longer. */
     internal fun worthOffering(best: Double, other: Double): Boolean = other > 0.0 && other <= best * 1.4 + 180.0
 
-    /** The best route first, then with [others] up to two other ways (trips without stops, not too long: a slow head unit plans those too). */
+    /** The best route first, then with [others] up to two other ways (trips without stops, up to [othersUpTo]). */
     private fun routesIn(pd: File, from: LL, to: LL, via: List<LL>, headingDeg: Double, others: Boolean): List<Route> {
         if (!installedIn(pd) && !File(pd, "valhalla.json").exists()) throw IllegalStateException(L.t("No offline pack installed"))
         val locs = org.json.JSONArray()
@@ -1126,7 +1205,7 @@ object OfflineRouter {
             .put("directions_options", JSONObject().put("units", "kilometers").put("language", "fr-FR"))
         // a car, or a lorry with its size and weight (Valhalla's truck mode)
         Vehicle.valhalla(req)
-        val ex = exclude
+        val ex = exclude + alsoExclude
         if (ex.isNotEmpty()) {
             val polys = org.json.JSONArray()
             // the offline router refuses any area whose outline is over 10 km round (a big clean air zone like London's ULEZ, say),
@@ -1191,7 +1270,7 @@ object OfflineRouter {
             throw IllegalStateException("Aucun itinéraire hors ligne trouvé. Vérifiez que les deux lieux sont dans vos cartes téléchargées")
         }
         val best = routeOf(o.getJSONObject("trip"))
-        if (!others || via.isNotEmpty() || best.len > OTHERS_MAX_M) return listOf(best)
+        if (!others || via.isNotEmpty() || best.len > othersUpTo(DeviceClass.strong())) return listOf(best)
         // (asked for on its own, once the best route is there: nothing that goes wrong here can cost you that one)
         val more = try {
             val a = ask(JSONObject((if (kept != null) strict else req).toString()).put("alternates", 2))?.optJSONArray("alternates")
@@ -1200,7 +1279,8 @@ object OfflineRouter {
         return listOf(best) + more.filter { worthOffering(best.time, it.time) }
     }
 
-    private const val OTHERS_MAX_M = 150_000.0
+    /** The longest trip that other ways are looked for on, in metres. They take about as long again as the route itself, so less on a weaker device. */
+    internal fun othersUpTo(strong: Boolean) = if (strong) 1_500_000.0 else 400_000.0
 
     /** One of the engine's routes as the app's own. */
     private fun routeOf(trip: JSONObject): Route {

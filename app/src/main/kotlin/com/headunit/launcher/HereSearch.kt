@@ -4,9 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * A house number from HERE, for Horizon Maps Plus on phones and Android Auto (never on a head unit: see [HereDevice]), when the app's own
+ * A house number from HERE, for Horizon Plus on phones and Android Auto (never on a head unit: see [HereDevice]), when the app's own
  * search files and OpenStreetMap haven't got it. There is no free list of every house in the UK. Asked through the key server, which has
- * the key and the limits (server/here.js), only when search is pressed, not as you type.
+ * the key and the limits (server/here.js), when search is pressed or you stop for a moment while typing, never for each letter.
  *
  * What HERE finds is never kept or sent to another device or service. What is kept instead ([keep]) is the address that was typed, with where the
  * app's own maps have that street or postcode, marked "Approximate"; setting off to it asks HERE again for the house ([again]).
@@ -64,10 +64,17 @@ internal object HereSearch {
 
     /** Where HERE says the kept address [p] is, within reach of where the app's maps have its street; null to go by the app's own place. Off the main thread. */
     fun again(p: Place, address: String, country: String): Place? {
-        if (!on()) return null
-        val h = find(address, p.pos, country, SearchQuery.parse(address.substringBefore(','))?.house).filter { Geo.dist(it.pos, p.pos) < 2_500.0 }.minByOrNull { Geo.dist(it.pos, p.pos) } ?: return null
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!on() || none[address]?.let { now - it < 6 * 3600_000L } == true) return null
+        val house = SearchQuery.parse(address.substringBefore(','))?.house
+        val h = find(address, p.pos, country, house).filter { Geo.dist(it.pos, p.pos) < 2_500.0 }.minByOrNull { Geo.dist(it.pos, p.pos) }
+        // (HERE answered and hasn't got it: not asked again at every new route there)
+        if (h == null) { if (last?.ask == question(address, p.pos, country, L.locale.language)) { if (none.size > 100) none.clear(); none[address] = now }; return null }
         pair(h, p); return h
     }
+
+    /** Kept addresses HERE hasn't got, and when it said so (in memory only). */
+    private val none = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** A house number was typed with a street or a UK postcode, and [found] hasn't got that house (one worked out from its neighbours doesn't count). */
     fun wanted(q: String, near: LL?, found: List<Place>): Boolean {
@@ -109,6 +116,7 @@ internal object HereSearch {
                 ?: (ad.optString("houseNumber") + " " + ad.optString("street")).trim()
             val sub = listOf(if (x.optString("houseNumberType") == "interpolated") L.t("Approximate") else "", ad.optString("postalCode"),
                 ad.optString("district").takeIf { it.isNotBlank() && it != ad.optString("city") }.orEmpty(), ad.optString("city")).filter { it.isNotBlank() }.joinToString(", ")
+            x.optJSONObject("position")?.let { h -> val a1 = h.optDouble("lat"); val o1 = h.optDouble("lng"); if (!a1.isNaN() && !o1.isNaN()) ArrivalSide.note(LL(la, lo), LL(a1, o1)) }
             val p = Place(name, listOf(sub, CREDIT).filter { it.isNotBlank() }.joinToString(" · "), LL(la, lo), MARK, onStreet = true)
             if (out.none { it.name == p.name && Geo.dist(it.pos, p.pos) < 60 }) out += p
         }
@@ -125,6 +133,9 @@ internal object HereSearch {
     @Volatile private var last: Last? = null
     @Volatile private var waitUntil = 0L
     @Volatile private var asked = 0
+    @Volatile private var pressed = 0
+    @Volatile private var missing = 0
+    fun pressed(house: Boolean) { pressed++; if (house) missing++ }
     @Volatile private var problem = ""
 
     /** Asks HERE. Empty when it has nothing, is off, used up or can't be reached: the search carries on without it. Off the main thread. */
@@ -145,6 +156,24 @@ internal object HereSearch {
         } catch (e: Exception) { problem = e.javaClass.simpleName; emptyList() }
     }
 
+    /** The last answer when it already has the house in [q], a few letters further on: nothing new is asked for. */
+    fun already(q: String, near: LL?): List<Place>? = last?.takeIf { it.got.isNotEmpty() && android.os.SystemClock.elapsedRealtime() - it.at < 10 * 60_000L && !wanted(q, near, it.got) }?.got
+
+    /** When each house number was asked for while typing, in memory only. */
+    private val typedAt = HashMap<String, ArrayDeque<Long>>()
+    /** Whether [q], still being typed, is worth asking for: enough of a street's name or a whole postcode, and not the same number over and over. */
+    fun mayType(q: String, now: Long = android.os.SystemClock.elapsedRealtime()): Boolean {
+        val p = SearchQuery.parse(q) ?: return false; val num = p.house ?: return false
+        if (p.words.none { w -> w.count { it.isLetter() } >= 4 } && OfflinePostcodes.houseAndPostcode(q) == null) return false
+        synchronized(typedAt) {
+            typedAt.values.removeAll { d -> while (d.isNotEmpty() && now - d.first() > 10 * 60_000L) d.removeFirst(); d.isEmpty() }
+            val d = typedAt.getOrPut(num) { ArrayDeque() }
+            if (d.size >= MOST_TYPED) return false
+            d.addLast(now); return true
+        }
+    }
+    private const val MOST_TYPED = 3
+
     /** For the problem report: never what was searched for. */
-    fun report(): String = "HERE addresses: " + (if (on()) "on" else "off") + " · $asked asked" + (if (problem.isEmpty()) "" else " · $problem")
+    fun report(): String = "HERE addresses: " + (if (on()) "on" else "off") + " · search pressed $pressed times, $missing for a house number not found · $asked asked" + (if (problem.isEmpty()) "" else " · $problem")
 }

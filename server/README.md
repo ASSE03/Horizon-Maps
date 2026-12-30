@@ -1,4 +1,4 @@
-# Horizon Maps Plus key server
+# Horizon Plus key server
 
 A small Cloudflare Worker for the Google Play edition: it checks Plus subscriptions, and passes on HERE's live traffic to Plus
 subscribers without putting any key inside the app.
@@ -23,7 +23,7 @@ can't tell what it is talking to, so that check is the app's job. **It is off un
 `POST /here/flow` is HERE's Traffic API v7: the roads round the car or along a route as a list, with their normal speeds too. It costs about 25 times as
 much for each request, the app doesn't use it, and it has a switch and limits of its own (`HERE_ROUTES...`). It is kept for arrival times later.
 
-`POST /here/find` is HERE's Geocoding & Search API v7, for a house number our own search files haven't got. The app asks only when search is pressed,
+`POST /here/find` is HERE's Geocoding & Search API v7, for a house number our own search files haven't got. The app asks only when search is pressed, or once you stop typing for a moment with a house number in it,
 never as you type, and sends what was typed with the position rounded to about 1 km. It has its own switch and limits (`HERE_SEARCH...`).
 
 **Setting it up:** in the Cloudflare dashboard, Workers > `horizon-maps-keys` > Settings > Variables and secrets:
@@ -35,7 +35,10 @@ never as you type, and sends what was typed with the position rounded to about 1
 **The settings** (in the same place, and in `wrangler.toml`; a change works at once):
 - `HERE_TRAFFIC`: `on` or `off`. Off stops the traffic on the map straight away.
 - `HERE_MONTH_CAP`: the most squares in a calendar month (UTC), everyone together. Then traffic stops until the 1st.
-- `HERE_DAY_LIMIT`: the most squares for one subscriber in a day (UTC). One look at the map is about 3 to 5.
+- `HERE_DAY_LIMIT`: the most squares for one subscriber in a day (UTC). Moving the map somewhere else asks for the squares on the screen, at most 100 a day. The app looks every 5 minutes (15 when parked, 30 when left in one place for a long time). It asks again
+  for a square right round the car after 5 minutes, one further out or along a route after 10 and a large far one after 20. Small squares over 8 km ahead on a route are left out
+  where the larger ones already have its roads: about 50 to 95 an hour of driving with a route, 120 to 130 without. Up to 14 more when you choose between
+  routes, or when a way round a queue is looked for.
 - `HERE_ROUTES`, `HERE_ROUTES_MONTH_CAP`, `HERE_ROUTES_DAY_LIMIT`: the same for the route lists. Leave them off.
 - `HERE_SEARCH`, `HERE_SEARCH_MONTH_CAP`, `HERE_SEARCH_DAY_LIMIT`: the same for house numbers, one lookup each.
 - Missing, 0 or mistyped (even `500,000`, with a comma) means no requests at all, never "no limit".
@@ -43,11 +46,11 @@ never as you type, and sends what was typed with the position rounded to about 1
 Both counts are kept in D1, so a restart doesn't clear them, and each request is counted before it is sent. If the database doesn't answer,
 nothing is sent. A request HERE fails to answer still counts.
 
-**What may be asked for:** squares from zoom 7 to 12 (6 km across or more in Britain; closer in, the app stretches the last one). For the lists, a circle of 100 m to 10 km, or a route of up to 300 points and 400 km, 10 to 200 m each side. (HERE's own limits are 50 km,
+**What may be asked for:** squares from zoom 7 to 13 (3 km across or more in Britain; many main roads are only in the ones from 13 on). For the lists, a circle of 100 m to 10 km, or a route of up to 300 points and 400 km, 10 to 200 m each side. (HERE's own limits are 50 km,
 300 points, 500 km and 5 km.) They are at the top of `here.js`. Only HERE's standard coverage is asked for: "deep coverage" (more small streets) is charged differently.
 
 **Price** (HERE's own table, 28 December 2026, before tax; check here.com/get-started/pricing). Every request is one transaction:
-- squares: 30,000 a month free, then EUR 0.095 ($0.12) per 1,000 up to 5 million. So a cap of 500,000 is at most about EUR 45 a month.
+- squares: 30,000 a month free, then EUR 0.095 ($0.12) per 1,000 up to 5 million. So the cap of 1,500,000 is at most about EUR 140 a month.
 - house numbers: 30,000 a month free, then EUR 0.70 per 1,000 up to 5 million. The cap is 30,000, so they are free until it is raised.
 - route lists: 5,000 a month free, then EUR 2.33 ($2.92) per 1,000 up to 200,000, then EUR 1.87 ($2.33) up to a million.
 
